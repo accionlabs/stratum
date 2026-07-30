@@ -1,0 +1,44 @@
+system ShopFlow {
+  variables { has_returns = 1  has_loyalty = 0  has_mobile = 1  has_reporting = 1 }
+  configurator {
+    knob has_returns toggle label "Returns process"
+    knob has_loyalty toggle label "Loyalty program"
+    knob has_mobile toggle label "Mobile channel"
+    knob has_reporting toggle label "Reporting"
+  }
+  channel commerce {
+    domain event OrderPlaced
+    domain event OrderConfirmed
+    domain event OrderCancelled
+    domain event InventoryReserved
+    domain event PaymentCaptured
+    domain event PaymentFailed
+    domain event RefundIssued
+    domain event ProductPublished
+  }
+  context Ordering {
+    entity service OrderService { emits OrderPlaced, OrderConfirmed, OrderCancelled subscribes PaymentCaptured, PaymentFailed, InventoryReserved }
+    workflow service CheckoutSaga { subscribes OrderPlaced, InventoryReserved, PaymentCaptured, PaymentFailed emits OrderConfirmed, OrderCancelled calls OrderService for command, InventoryService for command }
+    workflow service ReturnSaga { enabled "= has_returns" subscribes OrderConfirmed emits RefundIssued calls OrderService for command }
+  }
+  context Catalog {
+    entity service ProductService { emits ProductPublished }
+    entity service InventoryService { emits InventoryReserved subscribes OrderCancelled }
+  }
+  context Customers {
+    entity service CustomerService { }
+    entity service LoyaltyService { enabled "= has_loyalty" subscribes OrderConfirmed }
+  }
+  context Fulfillment {
+    integration service PaymentGateway { subscribes InventoryReserved emits PaymentCaptured, PaymentFailed }
+  }
+  context Experience {
+    experience service StorefrontBFF { calls ProductService for query, OrderService for command, CustomerService for query subscribes OrderConfirmed }
+    experience service MobileBFF { enabled "= has_mobile" calls ProductService for query, OrderService for command }
+  }
+  platform service IdentityService { capability iam }
+  platform service NotificationService { capability notifications subscribes OrderConfirmed, PaymentFailed, RefundIssued }
+  platform service SearchService { capability search subscribes ProductPublished }
+  platform service ReportingService { enabled "= has_reporting" capability reporting subscribes OrderPlaced, OrderConfirmed, PaymentCaptured }
+  platform service AuditService { capability audit subscribes OrderPlaced, OrderConfirmed, PaymentCaptured, RefundIssued }
+}

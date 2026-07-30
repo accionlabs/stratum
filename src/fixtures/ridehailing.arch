@@ -1,0 +1,31 @@
+system RideHailing {
+  variables { has_pooling = 0  has_driver_app = 1 }
+  configurator { knob has_pooling toggle label "Ride pooling"  knob has_driver_app toggle label "Driver app" }
+  channel mobility {
+    domain event RideRequested
+    domain event DriverMatched
+    domain event RideStarted
+    domain event RideCompleted
+    domain event FareCharged
+    domain event LocationUpdated
+  }
+  context Riders { entity service RiderService { emits RideRequested subscribes DriverMatched, RideCompleted } }
+  context Drivers { entity service DriverService { emits LocationUpdated subscribes DriverMatched } }
+  context Trips {
+    entity service TripService { emits RideStarted, RideCompleted subscribes DriverMatched, FareCharged }
+    workflow service DispatchSaga { subscribes RideRequested, LocationUpdated emits DriverMatched calls DriverService for query, TripService for command }
+    workflow service PoolingSaga { enabled "= has_pooling" subscribes RideRequested calls TripService for command }
+  }
+  context Pricing { entity service FareService { emits FareCharged subscribes RideCompleted } }
+  context External {
+    integration service MapsGateway { subscribes LocationUpdated }
+    integration service PaymentGateway { subscribes RideCompleted emits FareCharged }
+  }
+  context Experience {
+    experience service RiderApp { calls RiderService for command, TripService for query subscribes RideStarted, RideCompleted }
+    experience service DriverApp { enabled "= has_driver_app" calls DriverService for command, TripService for query subscribes DriverMatched }
+  }
+  platform service IdentityService { capability iam }
+  platform service NotificationService { capability notifications subscribes DriverMatched, RideCompleted }
+  platform service AnalyticsService { capability reporting subscribes RideRequested, RideCompleted, FareCharged }
+}

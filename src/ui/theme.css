@@ -1,0 +1,71 @@
+@import 'tailwindcss';
+
+/*
+  Stratum Studio dark theme. The palette is ported from the prototype
+  (specs/playground/stratum-arch-viewer.html). Colors are exposed both as CSS
+  variables (for the 2D SVG elevation and legend) and as Tailwind @theme tokens.
+*/
+
+@theme {
+  --font-sans: 'Segoe UI', system-ui, Roboto, sans-serif;
+  --font-mono: ui-monospace, 'Cascadia Code', Consolas, monospace;
+
+  /* studio surfaces */
+  --color-studio-bg: #0b0e13;
+  --color-studio-panel: #12161d;
+  --color-studio-panel2: #171c25;
+  --color-studio-border: #232a35;
+  --color-studio-ink: #e7ecf3;
+  --color-studio-muted: #8a94a6;
+  --color-studio-accent: #5ad1c4;
+  --color-studio-bad: #ff5468;
+  --color-studio-good: #46c68a;
+  --color-studio-warn: #f2a33c;
+
+  /* service kinds */
+  --color-kind-entity: #4c8dff;
+  --color-kind-workflow: #f2a33c;
+  --color-kind-integration: #e5544b;
+  --color-kind-experience: #46c68a;
+  --color-kind-platform: #8a94a6;
+}
+
+:root {
+  color-scheme: dark;
+  --bg: #0b0e13;
+  --panel: #12161d;
+  --panel2: #171c25;
+  --border: #232a35;
+  --ink: #e7ecf3;
+  --muted: #8a94a6;
+  --accent: #5ad1c4;
+  --bad: #ff5468;
+  --good: #46c68a;
+  --warn: #f2a33c;
+
+  --entity: #4c8dff;
+  --workflow: #f2a33c;
+  --integration: #e5544b;
+  --experience: #46c68a;
+  --platform: #8a94a6;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  background: var(--bg);
+  color: var(--ink);
+  font-family: 'Segoe UI', system-ui, Roboto, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* thin dark scrollbars to match the studio chrome */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--border) transparent;
+}

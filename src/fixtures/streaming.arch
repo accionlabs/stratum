@@ -1,0 +1,32 @@
+system StreamingPlatform {
+  variables { has_downloads = 1  has_tv = 1 }
+  configurator { knob has_downloads toggle label "Offline downloads"  knob has_tv toggle label "TV app" }
+  channel media {
+    domain event TitlePublished
+    domain event PlaybackStarted
+    domain event PlaybackStopped
+    domain event ProfileCreated
+    domain event SubscriptionRenewed
+  }
+  context Catalog {
+    entity service TitleService { emits TitlePublished }
+    entity service ProfileService { emits ProfileCreated }
+  }
+  context Playback {
+    entity service PlaybackService { emits PlaybackStarted, PlaybackStopped subscribes TitlePublished }
+    workflow service DownloadSaga { enabled "= has_downloads" subscribes PlaybackStarted calls PlaybackService for command }
+  }
+  context Billing { entity service SubscriptionService { emits SubscriptionRenewed } }
+  context External {
+    integration service CdnGateway { subscribes PlaybackStarted }
+    integration service PaymentGateway { emits SubscriptionRenewed }
+  }
+  context Experience {
+    experience service WebPlayer { calls TitleService for query, PlaybackService for command subscribes TitlePublished }
+    experience service TvApp { enabled "= has_tv" calls TitleService for query, PlaybackService for command }
+  }
+  platform service IdentityService { capability iam }
+  platform service SearchService { capability search subscribes TitlePublished }
+  platform service RecommendationService { capability reporting subscribes PlaybackStarted, PlaybackStopped }
+  platform service BillingReports { capability reporting subscribes SubscriptionRenewed }
+}

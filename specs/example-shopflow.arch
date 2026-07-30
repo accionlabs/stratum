@@ -1,0 +1,251 @@
+// ShopFlow: a worked example modeling a cloud-native e-commerce application
+// in the Stratum DSL. It exercises every service kind (entity, workflow,
+// integration, experience, platform) and every core decision point.
+//
+// Read this top to bottom: defaults first, then the async event backbone,
+// then the bounded contexts and their services, then platform services,
+// deployment, and the conformance policies with their chosen severities.
+
+system ShopFlow version "1.0" {
+
+    description "Online storefront: browse, order, pay, fulfill."
+
+    // The blessed defaults. Anything a service does not state falls back here.
+    defaults {
+        connectivity    event          // services propagate state via events
+        persistence     embedded       // database per service
+        store           relational
+        consistency     eventual       // strong only inside a single aggregate
+        internalApi     grpc
+        externalApi     rest
+        eventEnvelope   cloudevents
+        observability   opentelemetry
+        serviceToService mtls
+        apiVersioning   uri
+        schemaEvolution backward
+    }
+
+    // ----------------------------------------------------------------------
+    // Async backbone
+    // ----------------------------------------------------------------------
+
+    channel commerce_events {
+        transport kafka
+        delivery  at-least-once
+
+        domain event OrderPlaced          schema "asyncapi/order-placed.json"
+        domain event OrderConfirmed       schema "asyncapi/order-confirmed.json"
+        domain event OrderCancelled       schema "asyncapi/order-cancelled.json"
+        domain event InventoryReserved    schema "asyncapi/inventory-reserved.json"
+        domain event InventoryRejected    schema "asyncapi/inventory-rejected.json"
+        domain event PaymentCaptured      schema "asyncapi/payment-captured.json"
+        domain event PaymentFailed        schema "asyncapi/payment-failed.json"
+        domain event ShipmentCreated      schema "asyncapi/shipment-created.json"
+        domain event ProductPublished     schema "asyncapi/product-published.json"
+        domain event ProductUpdated       schema "asyncapi/product-updated.json"
+        integration event CarrierWebhookReceived
+    }
+
+    // ----------------------------------------------------------------------
+    // Context: Ordering
+    // ----------------------------------------------------------------------
+
+    context Ordering {
+        description "Order lifecycle and the checkout saga."
+
+        entity service OrderService {
+            aggregate Order
+            persistence embedded relational
+            api grpc internal
+            emits OrderPlaced, OrderConfirmed, OrderCancelled
+            subscribes PaymentCaptured, PaymentFailed, InventoryRejected
+            uses IdentityService, AuditService
+        }
+
+        // The saga. It owns process state only, and coordinates the entity
+        // and integration services by reacting to and emitting events.
+        workflow service CheckoutSaga {
+            process "Reserve stock, capture payment, confirm or compensate."
+            coordination orchestration
+            persistence embedded document because "saga state is a short-lived process log only"
+
+            steps {
+                step Reserve   invokes InventoryService  onEvent OrderPlaced      compensation "release reserved stock"
+                step Pay       invokes PaymentGateway    onEvent InventoryReserved compensation "refund captured payment"
+                step Confirm   invokes OrderService      onEvent PaymentCaptured   compensation "cancel order"
+            }
+
+            subscribes OrderPlaced, InventoryReserved, InventoryRejected, PaymentCaptured, PaymentFailed
+            emits OrderConfirmed, OrderCancelled
+            uses AuditService
+        }
+    }
+
+    // ----------------------------------------------------------------------
+    // Context: Catalog
+    // ----------------------------------------------------------------------
+
+    context Catalog {
+        description "Products and stock levels."
+
+        entity service ProductService {
+            aggregate Product
+            persistence embedded document
+            api grpc internal
+            emits ProductPublished, ProductUpdated
+            uses SearchService
+        }
+
+        entity service InventoryService {
+            aggregate StockItem
+            persistence embedded relational
+            api grpc internal
+            emits InventoryReserved, InventoryRejected
+            subscribes OrderCancelled
+            uses AuditService
+        }
+    }
+
+    // ----------------------------------------------------------------------
+    // Context: Customers
+    // ----------------------------------------------------------------------
+
+    context Customers {
+        description "Customer profiles and addresses."
+
+        entity service CustomerService {
+            aggregate Customer
+            persistence embedded relational
+            api grpc internal
+            uses IdentityService, NotificationService
+        }
+    }
+
+    // ----------------------------------------------------------------------
+    // Context: Fulfillment (integration-heavy)
+    // ----------------------------------------------------------------------
+
+    context Fulfillment {
+        description "Talking to the outside world: payments and shipping."
+
+        integration service PaymentGateway {
+            external "Stripe"
+            protocol rest
+            subscribes InventoryReserved
+            emits PaymentCaptured, PaymentFailed
+            resilience {
+                retries 3
+                timeout "10s"
+                circuitBreaker enabled
+                rateLimit "50/s"
+            }
+            uses AuditService
+        }
+
+        integration service ShippingProvider {
+            external "Shippo multi-carrier API"
+            protocol webhook
+            subscribes OrderConfirmed
+            emits ShipmentCreated, CarrierWebhookReceived
+            resilience {
+                retries 5
+                timeout "30s"
+                circuitBreaker enabled
+            }
+        }
+    }
+
+    // ----------------------------------------------------------------------
+    // Experience services (backend-for-frontend)
+    // ----------------------------------------------------------------------
+
+    context Experience {
+        description "Client-shaped aggregation. Reads only, owns no data."
+
+        experience service StorefrontBFF {
+            client web
+            api rest external contract "openapi/storefront.yaml"
+            calls ProductService for query, OrderService for command, CustomerService for query
+            subscribes OrderConfirmed, ShipmentCreated
+            uses IdentityService, SearchService
+        }
+
+        experience service MobileBFF {
+            client mobile
+            api rest external contract "openapi/mobile.yaml"
+            calls ProductService for query, OrderService for command
+            uses IdentityService
+        }
+    }
+
+    // ----------------------------------------------------------------------
+    // Platform services (application-agnostic, mostly managed)
+    // ----------------------------------------------------------------------
+
+    platform service IdentityService {
+        capability iam
+        provider managed
+        api rest external contract "openapi/identity.yaml"
+    }
+
+    platform service NotificationService {
+        capability notifications
+        provider managed
+        subscribes OrderConfirmed, ShipmentCreated, PaymentFailed
+    }
+
+    platform service SearchService {
+        capability search
+        provider self-hosted
+        api rest internal
+    }
+
+    platform service ReportingService {
+        capability reporting
+        provider managed
+        subscribes OrderPlaced, OrderConfirmed, OrderCancelled, PaymentCaptured, ShipmentCreated
+    }
+
+    platform service AuditService {
+        capability audit
+        provider managed
+        subscribes OrderPlaced, OrderConfirmed, OrderCancelled, PaymentCaptured, PaymentFailed
+    }
+
+    // ----------------------------------------------------------------------
+    // Deployment topology
+    // ----------------------------------------------------------------------
+
+    deployment {
+        target kubernetes
+        registry "registry.shopflow.io"
+
+        unit OrderService      { replicas 3 scaling stateless namespace ordering }
+        unit CheckoutSaga      { replicas 2 scaling stateful  namespace ordering }
+        unit ProductService    { replicas 3 scaling stateless namespace catalog }
+        unit InventoryService  { replicas 3 scaling stateless namespace catalog }
+        unit CustomerService   { replicas 2 scaling stateless namespace customers }
+        unit PaymentGateway    { replicas 2 scaling stateless namespace fulfillment }
+        unit ShippingProvider  { replicas 2 scaling stateless namespace fulfillment }
+        unit StorefrontBFF     { replicas 4 scaling stateless namespace experience }
+        unit MobileBFF         { replicas 4 scaling stateless namespace experience }
+    }
+
+    // ----------------------------------------------------------------------
+    // Conformance policies. Severity is the strictness dial: error blocks,
+    // warn advises, off opts out visibly. These are set conservatively here.
+    // ----------------------------------------------------------------------
+
+    policy no-sync-between-entities            error note "entity services integrate via events or a workflow, never direct calls"
+    policy db-per-service                       error
+    policy no-shared-db-without-justification   error
+    policy events-globally-unique               error
+    policy integration-isolates-externals       error note "only integration services may speak external protocols"
+    policy platform-no-business-deps            error
+    policy every-service-classified             error
+    policy async-by-default                     warn  note "sync calls are allowed but flagged for review"
+    policy external-api-needs-contract          error
+    policy workflow-owns-no-entity-data         error
+    policy experience-reads-only                warn
+    policy no-cyclic-context-dependencies       error
+}

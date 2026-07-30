@@ -1,0 +1,449 @@
+// A worked parametric catalog in Stratum v2.
+//
+// It shows all three moves: a shared vocabulary of FUNCTIONAL dimensions,
+// several blueprints that each declare the functional envelope they cover, a
+// richly parametric commerce blueprint whose optional parts are gated by
+// functional flags, a requirement (a target functional profile), and a
+// best-fit selection that picks a blueprint and customizes it.
+
+catalog CommerceSuite {
+
+    description "A small family of application blueprints that share one functional vocabulary."
+
+    // =======================================================================
+    // Shared FUNCTIONAL dimensions (the common variables). These describe what
+    // an application does. They carry no performance, cost, or team concerns.
+    // =======================================================================
+
+    dimensions {
+        dimension archetype : choice
+            domain [ transactional, catalog, workflow, analytical, collaborative ]
+            meaning "the dominant functional shape of the application"
+
+        dimension entities : count domain range 1..30
+            meaning "number of distinct business entities the app manages"
+
+        dimension processes : count domain range 0..20
+            meaning "number of multi-step business processes (candidate sagas)"
+
+        dimension integrations : count domain range 0..15
+            meaning "number of external systems the app must talk to"
+
+        dimension channels : set
+            domain [ web, mobile, partner, admin, iot ]
+            meaning "client channels the app must serve"
+
+        dimension capabilities : set
+            domain [ search, notifications, reporting, filestore, audit, scheduling, payments ]
+            meaning "functional platform capabilities the features require"
+
+        dimension referenceCatalog : flag
+            meaning "the app maintains a product or content catalog"
+
+        dimension userContent : flag
+            meaning "users create and manage their own content"
+    }
+
+    // =======================================================================
+    // Blueprint 1: TransactionalCommerce (the richly parametric one)
+    // =======================================================================
+
+    blueprint TransactionalCommerce {
+        describes "Order-centric commerce: browse a catalog, check out, pay, fulfill, return."
+
+        envelope {
+            covers archetype is transactional
+            covers entities in 3..10
+            covers processes in 1..6
+            covers integrations in 1..8
+            covers channels is web, mobile, partner, admin
+            covers capabilities is search, notifications, reporting, audit, payments
+            covers referenceCatalog flag yes
+            covers userContent flag no
+        }
+
+        defaults {
+            connectivity     event
+            persistence      embedded
+            store            relational
+            consistency      eventual
+            internalApi      grpc
+            externalApi      rest
+            eventEnvelope    cloudevents
+            observability    opentelemetry
+            serviceToService mtls
+        }
+
+        // The in-model degrees of freedom. All functional: which capabilities
+        // and processes are present, and how checkout is coordinated.
+        variables {
+            has_search      = 1 label "Product search"
+            has_reporting   = 1 label "Reporting"
+            has_mobile      = 1 label "Mobile channel"
+            has_partner_api = 0 label "Partner API channel"
+            has_returns     = 1 label "Returns and refunds process"
+            has_loyalty     = 0 label "Loyalty program"
+            checkout_style  = 1 label "Checkout coordination (1 orchestration, 0 choreography)"
+            channels        = "= 1 + has_mobile + has_partner_api"
+        }
+
+        // The curated knobs an adopter may turn after selecting this blueprint.
+        configurator {
+            knob has_search      toggle label "Product search"
+            knob has_reporting   toggle label "Reporting"
+            knob has_mobile      toggle label "Mobile app"
+            knob has_partner_api toggle label "Partner API"
+            knob has_returns     toggle label "Returns and refunds"
+            knob has_loyalty     toggle label "Loyalty program"
+            knob checkout_style  select label "Checkout coordination"
+                options { option 1 as "Orchestration" option 0 as "Choreography" }
+        }
+
+        // A reusable sub-assembly: one experience service per extra channel.
+        component ChannelBff {
+            params { param channel default 0 label "client kind" }
+            services {
+                experience service Bff {
+                    client mobile
+                    api rest external contract "openapi/channel.yaml"
+                    calls OrderService for command, ProductService for query
+                    uses IdentityService
+                }
+            }
+        }
+
+        channel commerce_events {
+            transport kafka
+            delivery  at-least-once
+            domain event OrderPlaced
+            domain event OrderConfirmed
+            domain event OrderCancelled
+            domain event InventoryReserved
+            domain event InventoryRejected
+            domain event PaymentCaptured
+            domain event PaymentFailed
+            domain event ReturnRequested
+            domain event RefundIssued
+            domain event ProductPublished
+        }
+
+        context Ordering {
+            entity service OrderService {
+                aggregate Order
+                persistence embedded relational
+                api grpc internal
+                emits OrderPlaced, OrderConfirmed, OrderCancelled
+                subscribes PaymentCaptured, PaymentFailed, InventoryRejected
+                uses IdentityService, AuditService
+            }
+
+            // Mutually-exclusive variant, selected by checkout_style. Exactly
+            // one of these is enabled for a given value, Wadi roof-variant style.
+            workflow service CheckoutOrchestrated {
+                enabled "= min(1, checkout_style)"
+                process "Reserve stock, capture payment, confirm or compensate."
+                coordination orchestration
+                persistence embedded document because "saga state is a short-lived process log only"
+                subscribes OrderPlaced, InventoryReserved, InventoryRejected, PaymentCaptured, PaymentFailed
+                emits OrderConfirmed, OrderCancelled
+                uses AuditService
+            }
+
+            workflow service CheckoutChoreographed {
+                enabled "= 1 - min(1, checkout_style)"
+                process "Each service reacts to events; no central coordinator."
+                coordination choreography
+                subscribes OrderPlaced, InventoryReserved, PaymentCaptured
+                emits OrderConfirmed
+                uses AuditService
+            }
+
+            // Optional process, gated by the has_returns functional flag.
+            workflow service ReturnSaga {
+                enabled "= has_returns"
+                process "Authorize a return, receive goods, issue a refund."
+                coordination orchestration
+                persistence embedded document because "return process state is short-lived only"
+                subscribes ReturnRequested
+                emits RefundIssued
+                uses AuditService
+            }
+        }
+
+        context Catalog {
+            entity service ProductService {
+                aggregate Product
+                persistence embedded document
+                api grpc internal
+                emits ProductPublished
+                uses SearchService
+            }
+
+            entity service InventoryService {
+                aggregate StockItem
+                persistence embedded relational
+                api grpc internal
+                emits InventoryReserved, InventoryRejected
+                subscribes OrderCancelled
+                uses AuditService
+            }
+        }
+
+        context Customers {
+            entity service CustomerService {
+                aggregate Customer
+                persistence embedded relational
+                api grpc internal
+                uses IdentityService, NotificationService
+            }
+
+            // Optional entity, gated by has_loyalty.
+            entity service LoyaltyService {
+                enabled "= has_loyalty"
+                aggregate LoyaltyAccount
+                persistence embedded relational
+                api grpc internal
+                subscribes OrderConfirmed
+                uses NotificationService
+            }
+        }
+
+        context Fulfillment {
+            integration service PaymentGateway {
+                external "Stripe"
+                protocol rest
+                subscribes InventoryReserved
+                emits PaymentCaptured, PaymentFailed
+                resilience { retries 3 timeout "10s" circuitBreaker enabled }
+                uses AuditService
+            }
+        }
+
+        context Experience {
+            experience service StorefrontBFF {
+                client web
+                api rest external contract "openapi/storefront.yaml"
+                calls ProductService for query, OrderService for command
+                subscribes OrderConfirmed
+                uses IdentityService, SearchService
+            }
+
+            // A component instance, gated by has_mobile: adds a mobile BFF only
+            // when the mobile channel is functionally required.
+            use component ChannelBff as MobileBFF with { channel = 1 } enabled "= has_mobile"
+
+            // A second instance for the partner channel.
+            use component ChannelBff as PartnerBFF with { channel = 2 } enabled "= has_partner_api"
+        }
+
+        platform service IdentityService {
+            capability iam
+            provider managed
+            api rest external contract "openapi/identity.yaml"
+        }
+
+        platform service NotificationService {
+            capability notifications
+            provider managed
+            subscribes OrderConfirmed, PaymentFailed, RefundIssued
+        }
+
+        platform service SearchService {
+            enabled "= has_search"
+            capability search
+            provider self-hosted
+            api rest internal
+        }
+
+        platform service ReportingService {
+            enabled "= has_reporting"
+            capability reporting
+            provider managed
+            subscribes OrderPlaced, OrderConfirmed, PaymentCaptured
+        }
+
+        platform service AuditService {
+            capability audit
+            provider managed
+            subscribes OrderPlaced, OrderConfirmed, PaymentCaptured, RefundIssued
+        }
+
+        deployment {
+            target kubernetes
+            registry "registry.commerce.io"
+
+            unit OrderService     { replicas "= 2 + channels" scaling stateless namespace ordering }
+            unit ProductService   { replicas 3 scaling stateless namespace catalog }
+            unit InventoryService { replicas 3 scaling stateless namespace catalog }
+            unit CustomerService  { replicas 2 scaling stateless namespace customers }
+            unit PaymentGateway   { replicas 2 scaling stateless namespace fulfillment }
+            unit StorefrontBFF    { replicas "= 2 + channels" scaling stateless namespace experience }
+        }
+
+        policy no-sync-between-entities          error
+        policy db-per-service                     error
+        policy no-shared-db-without-justification error
+        policy events-globally-unique             error
+        policy integration-isolates-externals     error
+        policy platform-no-business-deps          error
+        policy every-service-classified           error
+        policy async-by-default                   warn
+        policy external-api-needs-contract        error
+        policy workflow-owns-no-entity-data       error
+        policy experience-reads-only              warn
+        policy no-cyclic-context-dependencies     error
+        policy variable-within-declared-bounds    error
+        policy requirement-within-envelope        warn
+    }
+
+    // =======================================================================
+    // Blueprint 2: ContentPlatform (kept light, for selection contrast)
+    // =======================================================================
+
+    blueprint ContentPlatform {
+        describes "Catalog and content heavy: authoring, publishing, browse, search, media."
+
+        envelope {
+            covers archetype is catalog
+            covers entities in 2..8
+            covers processes in 0..3
+            covers integrations in 0..4
+            covers channels is web, mobile, partner
+            covers capabilities is search, filestore, notifications, reporting
+            covers referenceCatalog flag yes
+            covers userContent flag yes
+        }
+
+        variables {
+            has_media = 1 label "Media and file storage"
+        }
+
+        channel content_events {
+            transport kafka
+            domain event ArticlePublished
+            domain event ArticleArchived
+        }
+
+        context Publishing {
+            entity service ArticleService {
+                aggregate Article
+                persistence embedded document
+                api grpc internal
+                emits ArticlePublished, ArticleArchived
+                uses SearchService
+            }
+        }
+
+        platform service SearchService {
+            capability search
+            provider self-hosted
+            api rest internal
+        }
+
+        platform service MediaService {
+            enabled "= has_media"
+            capability filestore
+            provider managed
+        }
+
+        policy every-service-classified error
+        policy events-globally-unique   error
+    }
+
+    // =======================================================================
+    // Blueprint 3: ApprovalWorkflow (kept light, for selection contrast)
+    // =======================================================================
+
+    blueprint ApprovalWorkflow {
+        describes "Process and approval heavy: requests routed through multi-step approvals."
+
+        envelope {
+            covers archetype is workflow
+            covers entities in 2..8
+            covers processes in 3..15
+            covers integrations in 0..6
+            covers channels is web, admin
+            covers capabilities is notifications, audit, reporting
+            covers referenceCatalog flag no
+            covers userContent flag no
+        }
+
+        variables {
+            approval_levels = 3 label "Number of approval levels"
+        }
+
+        channel approval_events {
+            transport kafka
+            domain event RequestSubmitted
+            domain event RequestApproved
+            domain event RequestRejected
+        }
+
+        context Requests {
+            entity service RequestService {
+                aggregate Request
+                persistence embedded relational
+                api grpc internal
+                emits RequestSubmitted
+            }
+
+            workflow service ApprovalSaga {
+                process "Route a request through the configured approval levels."
+                coordination orchestration
+                persistence embedded document because "approval process state is short-lived only"
+                subscribes RequestSubmitted
+                emits RequestApproved, RequestRejected
+                uses AuditService
+            }
+        }
+
+        platform service NotificationService {
+            capability notifications
+            provider managed
+            subscribes RequestApproved, RequestRejected
+        }
+
+        platform service AuditService {
+            capability audit
+            provider managed
+            subscribes RequestSubmitted, RequestApproved, RequestRejected
+        }
+
+        policy workflow-owns-no-entity-data error
+        policy every-service-classified     error
+    }
+
+    // =======================================================================
+    // A requirement: the target FUNCTIONAL profile for a specific project.
+    // =======================================================================
+
+    requirement OurStore {
+        description "A mid-size online store: catalog, checkout, returns, web and mobile, needs search, payments, notifications."
+        needs archetype is transactional
+        needs entities = 5
+        needs processes = 2
+        needs integrations = 3
+        needs channels includes web, mobile
+        needs capabilities includes search, notifications, payments
+        needs referenceCatalog flag yes
+        needs userContent flag no
+    }
+
+    // =======================================================================
+    // Selection: score the candidates against OurStore, pick the best fit,
+    // then customize the chosen blueprint by setting its functional knobs.
+    // TransactionalCommerce wins here: its envelope covers every needed value.
+    // =======================================================================
+
+    select bestFit for OurStore
+        from TransactionalCommerce, ContentPlatform, ApprovalWorkflow
+        customize {
+            set has_search      = 1
+            set has_mobile      = 1
+            set has_partner_api = 0
+            set has_returns     = 1
+            set has_loyalty     = 0
+            set has_reporting   = 0
+            set checkout_style  = 1
+        }
+}

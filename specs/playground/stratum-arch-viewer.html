@@ -1,0 +1,598 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Stratum .arch Viewer</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<style>
+  :root{--bg:#0f1319;--panel:#161c26;--panel2:#1d2531;--line:#2a3342;--ink:#e7ecf3;
+    --muted:#9aa7b8;--accent:#5ad1c4;--bad:#ff5468;--good:#39d98a;
+    --entity:#4c8dff;--workflow:#f2a33c;--integration:#e5544b;--experience:#46c68a;--platform:#8a94a6;}
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);
+    font-family:'Segoe UI',system-ui,-apple-system,sans-serif;}
+  #app{display:grid;grid-template-columns:280px 1fr 320px;height:100vh;}
+  .panel{background:var(--panel);overflow-y:auto;padding:14px 14px 40px;}
+  .left{border-right:1px solid var(--line);} .right{border-left:1px solid var(--line);}
+  #stage{position:relative;}
+  canvas{display:block;width:100%;height:100%;}
+  h1{font-size:15px;margin:0 0 2px;} .sub{font-size:12px;color:var(--muted);margin:0 0 12px;line-height:1.4;}
+  h2{font-size:11px;text-transform:uppercase;letter-spacing:.8px;color:var(--muted);
+    margin:16px 0 8px;border-bottom:1px solid var(--line);padding-bottom:6px;}
+  select,textarea,button{font-family:inherit;}
+  select{background:var(--panel2);color:var(--ink);border:1px solid var(--line);border-radius:6px;padding:6px 8px;width:100%;font-size:13px;}
+  textarea{width:100%;height:150px;background:#0b0e13;color:#cfe;border:1px solid var(--line);border-radius:6px;
+    padding:8px;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:11px;resize:vertical;}
+  button{background:var(--accent);color:#0f1319;border:0;border-radius:6px;padding:7px 12px;font-weight:600;cursor:pointer;margin-top:6px;}
+  button.sec{background:var(--panel2);color:var(--ink);border:1px solid var(--line);}
+  .knob{display:flex;align-items:center;justify-content:space-between;padding:7px 10px;margin:5px 0;
+    background:var(--panel2);border-radius:8px;border:1px solid var(--line);font-size:13px;cursor:pointer;user-select:none;}
+  .switch{width:36px;height:19px;border-radius:20px;background:#39424f;position:relative;transition:.15s;flex:0 0 auto;}
+  .switch.on{background:var(--accent);} .switch .dot{position:absolute;top:2px;left:2px;width:15px;height:15px;border-radius:50%;background:#0f1319;transition:.15s;} .switch.on .dot{left:19px;}
+  .krow{display:flex;align-items:center;justify-content:space-between;font-size:13px;margin:6px 0;gap:8px;}
+  .krow select{width:150px;} .krow input{width:80px;background:var(--panel2);color:var(--ink);border:1px solid var(--line);border-radius:6px;padding:4px;}
+  .slrow{display:flex;align-items:center;gap:9px;padding:4px 0;color:var(--muted);font-size:12px;}
+  .sw{width:11px;height:11px;border-radius:3px;} .glyph{width:24px;height:24px;flex:0 0 auto;}
+  .verdict{border-radius:10px;padding:12px;text-align:center;margin-bottom:10px;border:1px solid var(--line);background:var(--panel2);}
+  .verdict .big{font-size:28px;font-weight:700;line-height:1;} .verdict.pass .big{color:var(--good);} .verdict.fail .big{color:var(--bad);}
+  .verdict .lab{font-size:11px;text-transform:uppercase;letter-spacing:.6px;color:var(--muted);margin-top:4px;}
+  .vitem{padding:8px 10px;margin:6px 0;border-radius:8px;background:var(--panel2);border:1px solid var(--line);cursor:pointer;font-size:12px;}
+  .vitem:hover{border-color:var(--bad);} .vitem.sel{border-color:#fff;box-shadow:0 0 0 1px #fff inset;}
+  .vitem .rule{color:var(--bad);font-weight:600;} .vitem .path{color:var(--muted);}
+  .ok{color:var(--good);font-size:12px;padding:8px 4px;}
+  .tiles{display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;}
+  .tile{background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:8px;text-align:center;}
+  .tile .n{font-size:18px;font-weight:600;} .tile .k{font-size:10px;color:var(--muted);text-transform:uppercase;}
+  svg.el{width:100%;height:auto;background:var(--panel2);border:1px solid var(--line);border-radius:8px;}
+  #tip{position:absolute;pointer-events:none;background:#0b0e13;border:1px solid var(--line);padding:6px 9px;border-radius:6px;font-size:12px;opacity:0;transition:.08s;white-space:nowrap;}
+  #tip .kk{color:var(--muted);font-size:11px;}
+  #hint{position:absolute;left:14px;bottom:12px;font-size:11px;color:var(--muted);background:rgba(11,14,19,.7);padding:6px 10px;border-radius:6px;}
+  #status{font-size:11px;padding:6px 8px;border-radius:6px;margin-top:6px;}
+  #status.ok2{background:#123024;color:var(--good);} #status.err{background:#3a1720;color:var(--bad);}
+  .note{font-size:11px;color:var(--muted);line-height:1.5;margin-top:6px;}
+  details summary{cursor:pointer;font-size:12px;color:var(--muted);margin:4px 0;}
+</style>
+</head>
+<body>
+<div id="app">
+  <div class="panel left">
+    <h1>Stratum .arch Viewer</h1>
+    <p class="sub">A parametric 3D city generated directly from a Stratum .arch model. Pick an example or paste your own.</p>
+
+    <h2>Model</h2>
+    <select id="example"></select>
+    <details><summary>Edit source</summary>
+      <textarea id="src" spellcheck="false"></textarea>
+      <button id="render">Render</button>
+      <button class="sec" id="reset">Reset camera</button>
+    </details>
+    <div id="status"></div>
+
+    <h2>Parametric knobs</h2>
+    <div id="knobs"></div>
+
+    <h2>View</h2>
+    <div id="showToggles"></div>
+
+    <h2>Shape vocabulary</h2>
+    <div id="shapeLegend"></div>
+    <h2>Calls</h2>
+    <div class="slrow"><span class="sw" style="background:var(--accent)"></span>legal, points down the layers</div>
+    <div class="slrow"><span class="sw" style="background:var(--bad)"></span>violation, points the wrong way</div>
+  </div>
+
+  <div id="stage">
+    <div id="tip"></div>
+    <div id="hint">Drag to orbit. Scroll to zoom. Hover a shape. Click a violation.</div>
+  </div>
+
+  <div class="panel right">
+    <h2>Conformance</h2>
+    <div id="verdict" class="verdict"></div>
+    <div id="violations"></div>
+    <h2>Model</h2>
+    <div class="tiles" id="tiles"></div>
+    <h2>2D elevation</h2>
+    <div id="svgwrap"></div>
+  </div>
+</div>
+
+<script>
+// ===========================================================================
+// PARSER  (validated separately)
+// ===========================================================================
+function tokenize(src){
+  src=src.replace(/\/\*[\s\S]*?\*\//g,' ').replace(/\/\/[^\n]*/g,' ');
+  return src.match(/"[^"]*"|[A-Za-z_][A-Za-z0-9_]*|[0-9]+(?:\.[0-9]+)?|[{}\[\],=.$]/g)||[];
+}
+const SVC_KW=new Set(['enabled','aggregate','persistence','api','emits','subscribes','calls','uses','coordination','process','external','protocol','client','capability','provider','resilience','steps','formulas']);
+const SYS_KW=new Set(['description','describes','defaults','variables','configurator','channel','context','platform','deployment','policy','envelope']);
+function parseArch(src){
+  const T=tokenize(src); let i=0;
+  const peek=()=>T[i], next=()=>T[i++];
+  const isStr=t=>t&&t[0]==='"', unq=t=>t.slice(1,-1), isNum=t=>/^[0-9]/.test(t);
+  function expect(t){ if(peek()===t) i++; else throw new Error('expected '+t+' but got '+(peek()||'end')); }
+  function skipBlock(){ expect('{'); let d=1; while(peek()&&d>0){ const t=next(); if(t==='{')d++; else if(t==='}')d--; } }
+  function skipStmt(st){ while(peek()&&peek()!=='}'&&!st.has(peek())) next(); }
+  function readValue(){ const t=next(); if(isStr(t))return unq(t); if(isNum(t))return parseFloat(t); if(t==='$')return '$'+next(); return t; }
+  function readNames(){ const a=[next()]; while(peek()===','){ next(); a.push(next()); } return a; }
+  function readCalls(){ const a=[]; while(true){ const to=next(); while(peek()==='via'||peek()==='for'){ next(); next(); } a.push(to); if(peek()===','){ next(); continue; } break; } return a; }
+  while(i<T.length && T[i]!=='system' && T[i]!=='blueprint') i++;
+  if(i>=T.length) throw new Error('no system or blueprint block found');
+  next(); const name=next(); if(peek()==='version'){ next(); next(); } expect('{');
+  const model={name, variables:{}, configurator:[], events:[], services:[]};
+  const blankSvc=(nm,kind,ctx)=>({name:nm,kind,ctx,enabled:undefined,emits:[],subscribes:[],calls:[],capability:null});
+  function parseServiceBody(svc){
+    while(peek()&&peek()!=='}'){ const k=next();
+      if(k==='enabled') svc.enabled=readValue();
+      else if(k==='emits') svc.emits.push.apply(svc.emits,readNames());
+      else if(k==='subscribes') svc.subscribes.push.apply(svc.subscribes,readNames());
+      else if(k==='uses') readNames();
+      else if(k==='calls') svc.calls.push.apply(svc.calls,readCalls());
+      else if(k==='capability') svc.capability=next();
+      else if(k==='steps'){ expect('{'); let d=1; while(peek()&&d>0){ const t=next(); if(t==='{')d++; else if(t==='}')d--; else if(t==='invokes') svc.calls.push(peek()); } }
+      else if(k==='resilience'||k==='formulas') skipBlock();
+      else { if(peek()==='{') skipBlock(); else skipStmt(SVC_KW); }
+    } next();
+  }
+  function parseServices(ctx){
+    while(peek()&&peek()!=='}'){ const k=peek();
+      if(k==='entity'||k==='workflow'||k==='integration'||k==='experience'){ next(); expect('service'); const nm=next(); expect('{'); const svc=blankSvc(nm,k,ctx); parseServiceBody(svc); model.services.push(svc); }
+      else if(k==='use'){ next(); skipStmt(new Set(['entity','workflow','integration','experience'])); }
+      else if(k==='description'){ next(); if(isStr(peek()))next(); }
+      else { next(); if(peek()==='{') skipBlock(); else skipStmt(new Set(['entity','workflow','integration','experience'])); }
+    } next();
+  }
+  function parseVariables(){ expect('{'); while(peek()&&peek()!=='}'){ const nm=next(); expect('='); const v=readValue(); model.variables[nm]=v; if(peek()==='label'){ next(); if(isStr(peek()))next(); } } next(); }
+  function parseConfigurator(){ expect('{'); while(peek()&&peek()!=='}'){
+    if(peek()==='knob'){ next(); const target=next(); const control=next(); const kn={target,control,label:target,options:[]};
+      while(peek()&&peek()!=='knob'&&peek()!=='}'){ const t=peek();
+        if(t==='label'){ next(); kn.label=isStr(peek())?unq(next()):next(); }
+        else if(t==='min'||t==='max'||t==='step'){ next(); kn[t]=parseFloat(next()); }
+        else if(t==='options'){ next(); expect('{'); while(peek()&&peek()!=='}'){ if(peek()==='option'){ next(); const val=parseFloat(next()); expect('as'); const lab=isStr(peek())?unq(next()):next(); kn.options.push({value:val,label:lab}); } else next(); } next(); }
+        else next();
+      } model.configurator.push(kn);
+    } else next();
+  } next(); }
+  function parseChannel(){ expect('{'); while(peek()&&peek()!=='}'){ const t=peek();
+    if(t==='domain'||t==='integration'||t==='command'){ next(); expect('event'); const nm=next(); model.events.push(nm); if(peek()==='schema'){ next(); if(isStr(peek()))next(); } if(peek()==='enabled'){ next(); readValue(); } }
+    else if(t==='transport'||t==='delivery'){ next(); next(); } else next();
+  } next(); }
+  while(peek()&&peek()!=='}'){ const k=peek();
+    if(k==='variables'){ next(); parseVariables(); }
+    else if(k==='configurator'){ next(); parseConfigurator(); }
+    else if(k==='channel'){ next(); next(); parseChannel(); }
+    else if(k==='context'){ next(); const ctx=next(); expect('{'); parseServices(ctx); }
+    else if(k==='platform'){ next(); expect('service'); const nm=next(); expect('{'); const svc=blankSvc(nm,'platform','Platform'); parseServiceBody(svc); model.services.push(svc); }
+    else if(k==='deployment'||k==='defaults'){ next(); skipBlock(); }
+    else if(k==='policy'){ next(); skipStmt(SYS_KW); }
+    else if(k==='description'||k==='describes'){ next(); if(isStr(peek()))next(); }
+    else { next(); if(peek()==='{') skipBlock(); else skipStmt(SYS_KW); }
+  }
+  return model;
+}
+// formula + resolve
+function evalExpr(src,scope){
+  const ts=String(src).match(/[0-9]+(?:\.[0-9]+)?|[A-Za-z_][A-Za-z0-9_]*|[()+\-*/,]/g)||[]; let p=0;
+  const pk=()=>ts[p], nx=()=>ts[p++];
+  function E(){ let v=T(); while(pk()==='+'||pk()==='-'){ const o=nx(); const r=T(); v=o==='+'?v+r:v-r; } return v; }
+  function T(){ let v=F(); while(pk()==='*'||pk()==='/'){ const o=nx(); const r=F(); v=o==='*'?v*r:v/r; } return v; }
+  function F(){ const t=pk();
+    if(t==='-'){ nx(); return -F(); } if(t==='('){ nx(); const v=E(); if(pk()===')')nx(); return v; }
+    if(t!==undefined&&/^[0-9]/.test(t)){ nx(); return parseFloat(t); }
+    if(t!==undefined&&/^[A-Za-z_]/.test(t)){ nx(); if(pk()==='('){ nx(); const a=[]; if(pk()!==')'){ a.push(E()); while(pk()===','){ nx(); a.push(E()); } } if(pk()===')')nx(); return fn(t,a); } return (t in scope)?scope[t]:0; }
+    nx(); return 0; }
+  function fn(f,a){ switch(f){ case 'min':return Math.min.apply(null,a); case 'max':return Math.max.apply(null,a);
+    case 'clamp':return Math.min(a[2],Math.max(a[1],a[0])); case 'round':return Math.round(a[0]); case 'floor':return Math.floor(a[0]); case 'ceil':return Math.ceil(a[0]); case 'abs':return Math.abs(a[0]); default:return 0; } }
+  return E();
+}
+function evalFormula(v,scope){ let s=String(v).trim(); if(s[0]==='=') s=s.slice(1); return evalExpr(s,scope); }
+function resolveVars(model,ov){ ov=ov||{}; const raw=model.variables, names=Object.keys(raw), scope={};
+  names.forEach(n=>{ scope[n]=(n in ov)?ov[n]:(typeof raw[n]==='number'?raw[n]:0); });
+  for(let p=0;p<names.length+2;p++){ names.forEach(n=>{ if(n in ov)return; const v=raw[n]; if(typeof v==='string') scope[n]=evalFormula(v,scope); }); }
+  return scope; }
+function isActive(svc,scope){ if(svc.enabled===undefined)return true; if(typeof svc.enabled==='number')return svc.enabled!==0; return evalFormula(svc.enabled,scope)!==0; }
+const LAYER={platform:0,entity:1,integration:1,workflow:2,experience:3};
+function layerOf(k){ return LAYER[k]; }
+function resolveModel(model,ov){
+  const scope=resolveVars(model,ov);
+  const active=model.services.filter(s=>isActive(s,scope));
+  const byName={}; active.forEach(s=>byName[s.name]=s);
+  const sync=[]; active.forEach(s=>s.calls.forEach(to=>{ if(byName[to]) sync.push({from:s.name,to,type:'sync'}); }));
+  const emitters={}, subs={};
+  active.forEach(s=>{ s.emits.forEach(e=>{(emitters[e]=emitters[e]||[]).push(s.name);}); s.subscribes.forEach(e=>{(subs[e]=subs[e]||[]).push(s.name);}); });
+  const events=[]; Object.keys(emitters).forEach(e=>{ (emitters[e]||[]).forEach(f=>{ (subs[e]||[]).forEach(t=>{ if(f!==t) events.push({from:f,to:t,type:'event'}); }); }); });
+  return {scope,active,byName,sync,events};
+}
+function verdict(c,byName){ const A=byName[c.from], B=byName[c.to];
+  if(A.kind==='platform'&&B.kind!=='platform') return {ok:false,rule:'platform-no-business-deps'};
+  if(A.kind==='entity'&&B.kind==='entity') return {ok:false,rule:'no-sync-between-entities'};
+  if(layerOf(B.kind)>layerOf(A.kind)) return {ok:false,rule:'calls-must-flow-down'};
+  return {ok:true}; }
+function contextCycle(sync,byName){ const edges={};
+  sync.forEach(c=>{ const A=byName[c.from],B=byName[c.to]; const biz=k=>k==='entity'||k==='workflow';
+    if(biz(A.kind)&&biz(B.kind)&&A.ctx!==B.ctx)(edges[A.ctx]=edges[A.ctx]||new Set()).add(B.ctx); });
+  const state={}, inC=new Set();
+  function dfs(n,st){ state[n]='g'; st.push(n); for(const m of (edges[n]||[])){ if(state[m]==='g'){ const j=st.indexOf(m); st.slice(j).forEach(x=>inC.add(x)); } else if(!state[m]) dfs(m,st); } state[n]='b'; st.pop(); }
+  Object.keys(edges).forEach(n=>{ if(!state[n]) dfs(n,[]); }); return inC; }
+
+// ===========================================================================
+// EXAMPLES
+// ===========================================================================
+const EXAMPLES={
+"ShopFlow (commerce)":`system ShopFlow {
+  variables { has_returns = 1  has_loyalty = 0  has_mobile = 1  has_reporting = 1 }
+  configurator {
+    knob has_returns toggle label "Returns process"
+    knob has_loyalty toggle label "Loyalty program"
+    knob has_mobile toggle label "Mobile channel"
+    knob has_reporting toggle label "Reporting"
+  }
+  channel commerce {
+    domain event OrderPlaced
+    domain event OrderConfirmed
+    domain event OrderCancelled
+    domain event InventoryReserved
+    domain event PaymentCaptured
+    domain event PaymentFailed
+    domain event RefundIssued
+    domain event ProductPublished
+  }
+  context Ordering {
+    entity service OrderService { emits OrderPlaced, OrderConfirmed, OrderCancelled subscribes PaymentCaptured, PaymentFailed, InventoryReserved }
+    workflow service CheckoutSaga { subscribes OrderPlaced, InventoryReserved, PaymentCaptured, PaymentFailed emits OrderConfirmed, OrderCancelled calls OrderService for command, InventoryService for command }
+    workflow service ReturnSaga { enabled "= has_returns" subscribes OrderConfirmed emits RefundIssued calls OrderService for command }
+  }
+  context Catalog {
+    entity service ProductService { emits ProductPublished }
+    entity service InventoryService { emits InventoryReserved subscribes OrderCancelled }
+  }
+  context Customers {
+    entity service CustomerService { }
+    entity service LoyaltyService { enabled "= has_loyalty" subscribes OrderConfirmed }
+  }
+  context Fulfillment {
+    integration service PaymentGateway { subscribes InventoryReserved emits PaymentCaptured, PaymentFailed }
+  }
+  context Experience {
+    experience service StorefrontBFF { calls ProductService for query, OrderService for command, CustomerService for query subscribes OrderConfirmed }
+    experience service MobileBFF { enabled "= has_mobile" calls ProductService for query, OrderService for command }
+  }
+  platform service IdentityService { capability iam }
+  platform service NotificationService { capability notifications subscribes OrderConfirmed, PaymentFailed, RefundIssued }
+  platform service SearchService { capability search subscribes ProductPublished }
+  platform service ReportingService { enabled "= has_reporting" capability reporting subscribes OrderPlaced, OrderConfirmed, PaymentCaptured }
+  platform service AuditService { capability audit subscribes OrderPlaced, OrderConfirmed, PaymentCaptured, RefundIssued }
+}`,
+"RideHailing":`system RideHailing {
+  variables { has_pooling = 0  has_driver_app = 1 }
+  configurator { knob has_pooling toggle label "Ride pooling"  knob has_driver_app toggle label "Driver app" }
+  channel mobility {
+    domain event RideRequested
+    domain event DriverMatched
+    domain event RideStarted
+    domain event RideCompleted
+    domain event FareCharged
+    domain event LocationUpdated
+  }
+  context Riders { entity service RiderService { emits RideRequested subscribes DriverMatched, RideCompleted } }
+  context Drivers { entity service DriverService { emits LocationUpdated subscribes DriverMatched } }
+  context Trips {
+    entity service TripService { emits RideStarted, RideCompleted subscribes DriverMatched, FareCharged }
+    workflow service DispatchSaga { subscribes RideRequested, LocationUpdated emits DriverMatched calls DriverService for query, TripService for command }
+    workflow service PoolingSaga { enabled "= has_pooling" subscribes RideRequested calls TripService for command }
+  }
+  context Pricing { entity service FareService { emits FareCharged subscribes RideCompleted } }
+  context External {
+    integration service MapsGateway { subscribes LocationUpdated }
+    integration service PaymentGateway { subscribes RideCompleted emits FareCharged }
+  }
+  context Experience {
+    experience service RiderApp { calls RiderService for command, TripService for query subscribes RideStarted, RideCompleted }
+    experience service DriverApp { enabled "= has_driver_app" calls DriverService for command, TripService for query subscribes DriverMatched }
+  }
+  platform service IdentityService { capability iam }
+  platform service NotificationService { capability notifications subscribes DriverMatched, RideCompleted }
+  platform service AnalyticsService { capability reporting subscribes RideRequested, RideCompleted, FareCharged }
+}`,
+"StreamingPlatform":`system StreamingPlatform {
+  variables { has_downloads = 1  has_tv = 1 }
+  configurator { knob has_downloads toggle label "Offline downloads"  knob has_tv toggle label "TV app" }
+  channel media {
+    domain event TitlePublished
+    domain event PlaybackStarted
+    domain event PlaybackStopped
+    domain event ProfileCreated
+    domain event SubscriptionRenewed
+  }
+  context Catalog {
+    entity service TitleService { emits TitlePublished }
+    entity service ProfileService { emits ProfileCreated }
+  }
+  context Playback {
+    entity service PlaybackService { emits PlaybackStarted, PlaybackStopped subscribes TitlePublished }
+    workflow service DownloadSaga { enabled "= has_downloads" subscribes PlaybackStarted calls PlaybackService for command }
+  }
+  context Billing { entity service SubscriptionService { emits SubscriptionRenewed } }
+  context External {
+    integration service CdnGateway { subscribes PlaybackStarted }
+    integration service PaymentGateway { emits SubscriptionRenewed }
+  }
+  context Experience {
+    experience service WebPlayer { calls TitleService for query, PlaybackService for command subscribes TitlePublished }
+    experience service TvApp { enabled "= has_tv" calls TitleService for query, PlaybackService for command }
+  }
+  platform service IdentityService { capability iam }
+  platform service SearchService { capability search subscribes TitlePublished }
+  platform service RecommendationService { capability reporting subscribes PlaybackStarted, PlaybackStopped }
+  platform service BillingReports { capability reporting subscribes SubscriptionRenewed }
+}`,
+"LegacyBanking (has violations)":`system LegacyBanking {
+  channel core {
+    domain event PaymentPosted
+    domain event AccountOpened
+  }
+  context Accounts {
+    entity service AccountService { emits AccountOpened calls LedgerService for command }
+    entity service LedgerService { emits PaymentPosted }
+  }
+  context Payments {
+    workflow service TransferSaga { subscribes AccountOpened calls AccountService for command, LedgerService for command }
+  }
+  context Experience {
+    experience service WebBank { calls AccountService for query, LedgerService for query }
+  }
+  platform service ReportingService { capability reporting calls AccountService for query }
+}`
+};
+
+// ===========================================================================
+// SCENE
+// ===========================================================================
+const KIND_COLOR={entity:0x4c8dff,workflow:0xf2a33c,integration:0xe5544b,experience:0x46c68a,platform:0x8a94a6};
+const KIND_CSS={entity:'--entity',workflow:'--workflow',integration:'--integration',experience:'--experience',platform:'--platform'};
+const KIND_SHAPE={entity:'data drum',workflow:'process cog',integration:'boundary gateway',experience:'client screen',platform:'foundation rack'};
+const TIER_TINT={0:0x8a94a6,1:0x4c8dff,2:0xf2a33c,3:0x46c68a};
+const TIER_NAME={0:'PLATFORM',1:'ENTITY / INTEGRATION',2:'WORKFLOW',3:'EXPERIENCE'};
+const DOMAIN_PAL=[0x59c2ff,0xb98cff,0xff8ab0,0xf0a15a,0x7ee0c0,0xe06c9a,0x8fd14f,0x4dd0e1,0xffd166,0xa0a0ff];
+
+const stage=document.getElementById("stage");
+const renderer=new THREE.WebGLRenderer({antialias:true}); renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+stage.appendChild(renderer.domElement);
+const scene=new THREE.Scene(); scene.background=new THREE.Color(0x0f1319);
+const camera=new THREE.PerspectiveCamera(45,1,0.1,6000);
+scene.add(new THREE.AmbientLight(0xffffff,0.62));
+const dl=new THREE.DirectionalLight(0xffffff,0.85); dl.position.set(60,90,50); scene.add(dl);
+const dl2=new THREE.DirectionalLight(0x88aaff,0.25); dl2.position.set(-40,30,-40); scene.add(dl2);
+const grid=new THREE.GridHelper(400,40,0x2a3342,0x1b2230); scene.add(grid);
+const world=new THREE.Group(); scene.add(world);
+const RW=6,RD=5,RH=4;
+const hoverables=[]; let connObjs=[], posOf={}, angOf={}, riserTop=new THREE.Vector3(0,20,0);
+const V={shape:1,labels:1,show_planes:1,show_domains:1,show_events:1};
+
+function disposeGroup(g){ g.traverse(o=>{ if(o.geometry)o.geometry.dispose(); if(o.material){(Array.isArray(o.material)?o.material:[o.material]).forEach(m=>{ if(m.map)m.map.dispose(); m.dispose(); }); }}); while(g.children.length)g.remove(g.children[0]); }
+function matFor(hex){ return new THREE.MeshLambertMaterial({color:hex}); }
+function glyph(kind,hex){ const g=new THREE.Group();
+  if(kind==='entity'){ g.add(new THREE.Mesh(new THREE.CylinderGeometry(2.3,2.3,3.2,22),matFor(hex))); [1.6,-1.6].forEach(y=>{const d=new THREE.Mesh(new THREE.CylinderGeometry(2.4,2.4,0.35,22),matFor(hex));d.position.y=y;g.add(d);}); }
+  else if(kind==='workflow'){ g.add(new THREE.Mesh(new THREE.CylinderGeometry(1.6,1.6,2.6,20),matFor(hex))); for(let i=0;i<8;i++){const a=i/8*Math.PI*2;const t=new THREE.Mesh(new THREE.BoxGeometry(0.9,2.6,0.9),matFor(hex));t.position.set(Math.cos(a)*2.0,0,Math.sin(a)*2.0);t.rotation.y=-a;g.add(t);} }
+  else if(kind==='integration'){ [-1.9,1.9].forEach(x=>{const p=new THREE.Mesh(new THREE.BoxGeometry(0.8,3.4,0.9),matFor(hex));p.position.set(x,0,0);g.add(p);}); const l=new THREE.Mesh(new THREE.BoxGeometry(4.7,0.85,1.0),matFor(hex));l.position.y=1.7;g.add(l); }
+  else if(kind==='experience'){ const panel=new THREE.Mesh(new THREE.BoxGeometry(4.4,2.7,0.35),matFor(hex));panel.position.y=0.9;g.add(panel); const post=new THREE.Mesh(new THREE.BoxGeometry(0.5,1.1,0.5),matFor(hex));post.position.y=-0.55;g.add(post); const base=new THREE.Mesh(new THREE.BoxGeometry(2.2,0.3,1.0),matFor(hex));base.position.y=-1.1;g.add(base); }
+  else { g.add(new THREE.Mesh(new THREE.BoxGeometry(5.2,1.6,4.6),matFor(hex))); for(let i=0;i<3;i++){const s=new THREE.Mesh(new THREE.BoxGeometry(4.6,0.16,0.4),matFor(0x0f1319));s.position.set(0,0.4-i*0.4,2.32);g.add(s);} }
+  return g; }
+function legendIcon(kind){ const col=`var(${KIND_CSS[kind]})`;
+  if(kind==='entity')return `<svg class="glyph" viewBox="0 0 26 26"><ellipse cx="13" cy="7" rx="8" ry="3" fill="${col}"/><path d="M5 7 v12 a8 3 0 0 0 16 0 V7" fill="none" stroke="${col}" stroke-width="2"/></svg>`;
+  if(kind==='workflow')return `<svg class="glyph" viewBox="0 0 26 26"><g fill="${col}"><circle cx="13" cy="13" r="5"/>${[0,45,90,135,180,225,270,315].map(a=>`<rect x="12" y="1.5" width="2" height="4" transform="rotate(${a} 13 13)"/>`).join('')}</g><circle cx="13" cy="13" r="2" fill="#161c26"/></svg>`;
+  if(kind==='integration')return `<svg class="glyph" viewBox="0 0 26 26"><g fill="${col}"><rect x="5" y="7" width="2.6" height="14"/><rect x="18.4" y="7" width="2.6" height="14"/><rect x="5" y="6" width="16" height="3"/></g></svg>`;
+  if(kind==='experience')return `<svg class="glyph" viewBox="0 0 26 26"><rect x="4" y="4" width="18" height="12" rx="1.5" fill="${col}"/><rect x="11" y="16" width="4" height="4" fill="${col}"/><rect x="8" y="20" width="10" height="2" fill="${col}"/></svg>`;
+  return `<svg class="glyph" viewBox="0 0 26 26"><rect x="3" y="9" width="20" height="9" rx="1.5" fill="${col}"/><rect x="5" y="11" width="16" height="1.6" fill="#161c26"/><rect x="5" y="14" width="16" height="1.6" fill="#161c26"/></svg>`;
+}
+function roundRect(c,x,y,w,h,r){c.beginPath();c.moveTo(x+r,y);c.arcTo(x+w,y,x+w,y+h,r);c.arcTo(x+w,y+h,x,y+h,r);c.arcTo(x,y+h,x,y,r);c.arcTo(x,y,x+w,y,r);c.closePath();}
+function makeLabel(text,scale,faint,color){ scale=scale||1; const font=44,pad=18;
+  const cv=document.createElement('canvas'); const c=cv.getContext('2d'); c.font=`600 ${font}px Segoe UI,sans-serif`;
+  const w=Math.ceil(c.measureText(text).width); cv.width=w+pad*2; cv.height=font+pad;
+  c.font=`600 ${font}px Segoe UI,sans-serif`; c.textBaseline='middle';
+  c.fillStyle='rgba(11,14,19,'+(faint?0.35:0.72)+')'; roundRect(c,0,0,cv.width,cv.height,16); c.fill();
+  c.fillStyle=color||(faint?'#8a94a6':'#e7ecf3'); c.fillText(text,pad,cv.height/2+2);
+  const tex=new THREE.CanvasTexture(cv); tex.minFilter=THREE.LinearFilter;
+  const sp=new THREE.Sprite(new THREE.SpriteMaterial({map:tex,transparent:true,depthWrite:false}));
+  const h=1.9*scale; sp.scale.set(h*cv.width/cv.height,h,1); return sp; }
+function tube(a,b,r,color){ const dir=new THREE.Vector3().subVectors(b,a); const len=dir.length();
+  const m=new THREE.Mesh(new THREE.CylinderGeometry(r,r,len,8),new THREE.MeshLambertMaterial({color,emissive:color,emissiveIntensity:0.25}));
+  m.position.copy(a).add(b).multiplyScalar(0.5); m.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),dir.clone().normalize()); return m; }
+function arrowHead(a,b,color){ const dir=new THREE.Vector3().subVectors(b,a).normalize();
+  const m=new THREE.Mesh(new THREE.ConeGeometry(1.1,2.2,10),new THREE.MeshLambertMaterial({color,emissive:color,emissiveIntensity:0.3}));
+  m.position.copy(b).addScaledVector(dir,-2.4); m.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),dir); return m; }
+
+// ---- dynamic layout ----------------------------------------------------
+let LY={0:0,1:24,2:48,3:72}, CENTERS={}, DOM_COLOR={}, PLANE={cx:0,cz:0,w:200,d:200}, MAXR=60, LAYERS_PRESENT=[];
+// components are placed in global polar coordinates around the central event
+// axis: each domain owns an angular sector, its services fan along the ring,
+// grouped and ordered by layer; height still carries the layer.
+function layoutModel(active){
+  const byCtx={}; active.forEach(s=>{(byCtx[s.ctx]=byCtx[s.ctx]||[]).push(s);});
+  const domains=Object.keys(byCtx).sort();
+  const n=domains.length, sector=2*Math.PI/Math.max(n,1);
+  let maxK=1; domains.forEach(c=>maxK=Math.max(maxK,byCtx[c].length));
+  const spacing=RW+5, fill=0.66;
+  const R=Math.max(50,(maxK-1)*spacing/(sector*fill));
+  const gap=Math.max(26,R*0.40); LY={}; [0,1,2,3].forEach(L=>LY[L]=L*gap);
+  const angStep=spacing/R;
+  CENTERS={}; DOM_COLOR={}; posOf={}; angOf={}; const present=new Set();
+  domains.forEach((ctx,i)=>{
+    const dAng=i/n*2*Math.PI - Math.PI/2;
+    CENTERS[ctx]={x:Math.cos(dAng)*R, z:Math.sin(dAng)*R}; DOM_COLOR[ctx]=DOMAIN_PAL[i%DOMAIN_PAL.length];
+    const svs=byCtx[ctx].slice().sort((a,b)=> layerOf(a.kind)-layerOf(b.kind) || (a.name<b.name?-1:1));
+    const k=svs.length;
+    svs.forEach((s,j)=>{ const ang=dAng + (j-(k-1)/2)*angStep; const L=layerOf(s.kind); present.add(L);
+      posOf[s.name]=new THREE.Vector3(Math.cos(ang)*R, LY[L]+RH/2, Math.sin(ang)*R); angOf[s.name]=ang; });
+  });
+  LAYERS_PRESENT=[...present].sort((a,b)=>a-b);
+  MAXR=R+RW+12;
+  PLANE={cx:0,cz:0,w:2*(MAXR+14),d:2*(MAXR+14)};
+}
+
+function addPlanes(){
+  if(V.show_planes){ LAYERS_PRESENT.forEach(L=>{ const y=LY[L],tint=TIER_TINT[L];
+    const slab=new THREE.Mesh(new THREE.BoxGeometry(PLANE.w,0.25,PLANE.d),new THREE.MeshBasicMaterial({color:tint,transparent:true,opacity:0.12,depthWrite:false,side:THREE.DoubleSide}));
+    slab.position.set(0,y,0); world.add(slab);
+    const fr=new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(PLANE.w,0.25,PLANE.d)),new THREE.LineBasicMaterial({color:tint,transparent:true,opacity:0.5}));
+    fr.position.set(0,y,0); world.add(fr); }); }
+  if(V.labels){ LAYERS_PRESENT.forEach(L=>{ const hex='#'+TIER_TINT[L].toString(16).padStart(6,'0');
+    const lab=makeLabel(TIER_NAME[L],1.6,false,hex); lab.position.set(-PLANE.w/2+16, LY[L]+2.2, 0); world.add(lab); }); }
+}
+function addDomains(active){
+  const byCtx={}; active.forEach(s=>{(byCtx[s.ctx]=byCtx[s.ctx]||[]).push(s);});
+  Object.keys(byCtx).forEach(ctx=>{ let mnx=1e9,mxx=-1e9,mnz=1e9,mxz=-1e9,mnL=9,mxL=-9;
+    byCtx[ctx].forEach(s=>{ const p=posOf[s.name],L=layerOf(s.kind); mnx=Math.min(mnx,p.x);mxx=Math.max(mxx,p.x);mnz=Math.min(mnz,p.z);mxz=Math.max(mxz,p.z);mnL=Math.min(mnL,L);mxL=Math.max(mxL,L); });
+    const pad=5, x0=mnx-RW/2-pad,x1=mxx+RW/2+pad,z0=mnz-RD/2-pad,z1=mxz+RD/2+pad,yB=LY[mnL]-4,yT=LY[mxL]+RH+5;
+    const w=x1-x0,h=yT-yB,dd=z1-z0,cx=(x0+x1)/2,cy=(yB+yT)/2,cz=(z0+z1)/2,col=DOM_COLOR[ctx];
+    if(V.show_domains){ const box=new THREE.Mesh(new THREE.BoxGeometry(w,h,dd),new THREE.MeshBasicMaterial({color:col,transparent:true,opacity:0.06,depthWrite:false,side:THREE.DoubleSide}));
+      box.position.set(cx,cy,cz); world.add(box);
+      const fr=new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(w,h,dd)),new THREE.LineBasicMaterial({color:col,transparent:true,opacity:0.6}));
+      fr.position.set(cx,cy,cz); world.add(fr); }
+    if(V.labels){ const hex='#'+col.toString(16).padStart(6,'0'); const lab=makeLabel(ctx,1.25,false,hex); lab.position.set(cx,yT+2.6,cz); world.add(lab); }
+  });
+}
+function addBuilding(s){ const p=posOf[s.name], hex=KIND_COLOR[s.kind]; let group;
+  if(V.shape) group=glyph(s.kind,hex);
+  else { group=new THREE.Group(); const geo=new THREE.BoxGeometry(RW,RH,RD); group.add(new THREE.Mesh(geo,matFor(hex)));
+    group.add(new THREE.LineSegments(new THREE.EdgesGeometry(geo),new THREE.LineBasicMaterial({color:0x0f1319}))); }
+  group.position.copy(p); group.rotation.y=Math.PI/2-(angOf[s.name]||0);
+  group.traverse(o=>{ if(o.isMesh){ o.userData={name:s.name,kind:s.kind,ctx:s.ctx,layer:layerOf(s.kind)}; hoverables.push(o); }}); world.add(group);
+  if(V.labels){ const lab=makeLabel(s.name); lab.position.set(p.x,p.y+2.9,p.z); world.add(lab); }
+}
+function addRiser(topLayer){ const h=LY[topLayer]+RH+3;
+  const m=new THREE.Mesh(new THREE.CylinderGeometry(0.9,0.9,h,18),new THREE.MeshLambertMaterial({color:0x5ad1c4,transparent:true,opacity:0.28,emissive:0x1f5a54}));
+  m.position.set(0,h/2,0); world.add(m); riserTop=new THREE.Vector3(0,h*0.5,0); }
+
+let R_=null;
+function render(reset){
+  disposeGroup(world); hoverables.length=0; connObjs=[]; posOf={};
+  const active=R_.active; if(!active.length) return;
+  layoutModel(active);
+  const topLayer=LAYERS_PRESENT[LAYERS_PRESENT.length-1];
+  addPlanes(); addDomains(active); if(V.show_events) addRiser(topLayer);
+  active.forEach(addBuilding);
+  if(V.show_events){ const parts=new Set(); R_.events.forEach(c=>{ parts.add(c.from); parts.add(c.to); });
+    parts.forEach(name=>{ const a=posOf[name]; if(!a)return; const top=a.clone().setY(a.y+RH/2);
+      const hub=new THREE.Vector3(0, top.y, 0);
+      const t=tube(top,hub,0.12,0x2f7f78); t.material.transparent=true; t.material.opacity=0.42; world.add(t); }); }
+  R_.sync.forEach((c,idx)=>{ const v=verdict(c,R_.byName); const a=posOf[c.from],b=posOf[c.to]; if(!a||!b)return;
+    const top=a.clone().setY(a.y+RH/2), tgt=b.clone().setY(b.y+RH/4); const color=v.ok?0x5ad1c4:0xff5468;
+    const t=tube(top,tgt,v.ok?0.22:0.36,color), ah=arrowHead(top,tgt,color); world.add(t); world.add(ah);
+    connObjs.push({id:idx,from:c.from,to:c.to,verdict:v,mesh:t,arrow:ah,color}); });
+  if(reset) frame();
+  refreshPanels();
+}
+function frame(){ const topY=LY[LAYERS_PRESENT[LAYERS_PRESENT.length-1]]+RH; target.set(0,topY*0.5,0);
+  const boundR=Math.max(MAXR, topY*0.62); rad=boundR/Math.tan(0.3927)*1.15; rad=Math.min(rad,900); az=0.85; pol=1.02; }
+
+// ---- camera ------------------------------------------------------------
+let az=0.85,pol=1.02,rad=260; const target=new THREE.Vector3(0,30,0);
+function updateCam(){ camera.position.set(target.x+rad*Math.sin(pol)*Math.sin(az),target.y+rad*Math.cos(pol),target.z+rad*Math.sin(pol)*Math.cos(az)); camera.lookAt(target); }
+let drag=false,px=0,py=0;
+renderer.domElement.addEventListener("mousedown",e=>{drag=true;px=e.clientX;py=e.clientY;});
+addEventListener("mouseup",()=>drag=false);
+addEventListener("mousemove",e=>{ if(!drag)return; az-=(e.clientX-px)*0.006; pol-=(e.clientY-py)*0.006; pol=Math.max(0.06,Math.min(3.08,pol)); px=e.clientX; py=e.clientY; });
+renderer.domElement.addEventListener("wheel",e=>{e.preventDefault(); rad*=(1+Math.sign(e.deltaY)*0.08); rad=Math.max(40,Math.min(1400,rad));},{passive:false});
+const ray=new THREE.Raycaster(), mouse=new THREE.Vector2(); const tip=document.getElementById("tip");
+renderer.domElement.addEventListener("mousemove",e=>{ const r=renderer.domElement.getBoundingClientRect();
+  mouse.x=((e.clientX-r.left)/r.width)*2-1; mouse.y=-((e.clientY-r.top)/r.height)*2+1; ray.setFromCamera(mouse,camera);
+  const hit=ray.intersectObjects(hoverables,false)[0];
+  if(hit&&hit.object.userData&&hit.object.userData.name){ const d=hit.object.userData;
+    tip.innerHTML=`${d.name}<div class="kk">${d.kind} in ${d.ctx}</div>`; tip.style.left=(e.clientX-r.left+14)+"px"; tip.style.top=(e.clientY-r.top+14)+"px"; tip.style.opacity=1;
+  } else tip.style.opacity=0; });
+function resize(){ const w=stage.clientWidth,h=stage.clientHeight; renderer.setSize(w,h); camera.aspect=w/h; camera.updateProjectionMatrix(); }
+addEventListener("resize",resize);
+function loop(){ updateCam(); renderer.render(scene,camera); requestAnimationFrame(loop); }
+
+// ===========================================================================
+// PANELS + CONTROLS
+// ===========================================================================
+let MODEL=null, OVR={}, selected=-1;
+function highlight(id){ selected=id; connObjs.forEach(o=>{ const on=o.id===id;
+  o.mesh.material.color.setHex(on?0xffffff:o.color); o.mesh.material.emissive.setHex(on?0xffffff:o.color); o.arrow.material.color.setHex(on?0xffffff:o.color); });
+  document.querySelectorAll(".vitem").forEach(el=>el.classList.toggle("sel",+el.dataset.id===id)); drawSVG(); }
+function refreshPanels(){
+  const viol=connObjs.filter(o=>!o.verdict.ok).map(o=>({id:o.id,rule:o.verdict.rule,from:o.from,to:o.to}));
+  const cyc=[...contextCycle(R_.sync,R_.byName)]; const bad=viol.length+(cyc.length?1:0);
+  const vEl=document.getElementById("verdict"); vEl.className="verdict "+(bad?"fail":"pass");
+  vEl.innerHTML=`<div class="big">${bad||"0"}</div><div class="lab">${bad?"conformance violations":"all calls conform"}</div>`;
+  let html=viol.map(x=>`<div class="vitem" data-id="${x.id}"><span class="rule">${x.rule}</span><div class="path">${x.from} &rarr; ${x.to}</div></div>`).join("");
+  if(cyc.length) html+=`<div class="vitem" data-id="-9"><span class="rule">no-cyclic-context-dependencies</span><div class="path">cycle: ${cyc.join(" &harr; ")}</div></div>`;
+  if(!html) html=`<div class="ok">Every call points down the layer gradient and stays inside the rules.</div>`;
+  document.getElementById("violations").innerHTML=html;
+  document.querySelectorAll(".vitem").forEach(el=>el.onclick=()=>{ const id=+el.dataset.id; if(id!==-9)highlight(id); });
+  const kinds={}; R_.active.forEach(s=>kinds[s.kind]=(kinds[s.kind]||0)+1);
+  const domains=new Set(R_.active.map(s=>s.ctx)).size;
+  const tiles=[["services",R_.active.length],["domains",domains],["calls",R_.sync.length],
+               ["events",R_.events.length],["violations",bad],["kinds",Object.keys(kinds).length]];
+  document.getElementById("tiles").innerHTML=tiles.map(t=>`<div class="tile"><div class="n">${t[1]}</div><div class="k">${t[0]}</div></div>`).join("");
+  drawSVG();
+}
+function drawSVG(){ const active=R_.active; const W=300,H=230, bandY={3:30,2:88,1:146,0:204};
+  const bandName={3:"experience",2:"workflow",1:"entity / integration",0:"platform"};
+  const domains=[...new Set(active.map(s=>s.ctx))].sort();
+  const P={}; const cellCount={};
+  active.forEach(s=>{ const di=domains.indexOf(s.ctx), L=layerOf(s.kind), key=di+'|'+L; cellCount[key]=(cellCount[key]||0)+1; });
+  const seen={};
+  active.forEach(s=>{ const di=domains.indexOf(s.ctx), L=layerOf(s.kind), key=di+'|'+L; const c=cellCount[key]; seen[key]=(seen[key]||0);
+    const idx=seen[key]++; const bx=28+(domains.length<2?0.5:di/(domains.length-1))*(W-56); const off=(idx-(c-1)/2)*11;
+    P[s.name]={x:Math.max(14,Math.min(W-14,bx+off)),y:bandY[L]}; });
+  let s=`<svg class="el" viewBox="0 0 ${W} ${H}">`;
+  [0,1,2,3].forEach(L=>{ s+=`<line x1="0" y1="${bandY[L]}" x2="${W}" y2="${bandY[L]}" stroke="#2a3342"/><text x="5" y="${bandY[L]-4}" fill="#5a6675" font-size="8.5" font-family="Segoe UI">${bandName[L]}</text>`; });
+  s+=`<defs><marker id="ag" markerWidth="7" markerHeight="7" refX="5" refY="3" orient="auto"><path d="M0,0 L6,3 L0,6 Z" fill="#5ad1c4"/></marker><marker id="ab" markerWidth="7" markerHeight="7" refX="5" refY="3" orient="auto"><path d="M0,0 L6,3 L0,6 Z" fill="#ff5468"/></marker></defs>`;
+  R_.sync.forEach((c,idx)=>{ const a=P[c.from],b=P[c.to]; if(!a||!b)return; const ok=verdict(c,R_.byName).ok; const col=ok?"#5ad1c4":"#ff5468"; const sel=idx===selected;
+    s+=`<line x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}" stroke="${sel?'#fff':col}" stroke-width="${sel?3:1.5}" marker-end="url(#${ok?'ag':'ab'})" opacity="0.95"/>`; });
+  active.forEach(sv=>{ const p=P[sv.name]; const col=getComputedStyle(document.documentElement).getPropertyValue(KIND_CSS[sv.kind]).trim();
+    s+=`<circle cx="${p.x}" cy="${p.y}" r="4" fill="${col}" stroke="#0f1319"/>`; });
+  s+=`</svg>`; document.getElementById("svgwrap").innerHTML=s;
+}
+
+// knobs
+function buildKnobs(){ const host=document.getElementById("knobs"); host.innerHTML='';
+  const knobs=MODEL.configurator.length?MODEL.configurator:
+    Object.keys(MODEL.variables).filter(v=>typeof MODEL.variables[v]==='number'&&(MODEL.variables[v]===0||MODEL.variables[v]===1)).map(v=>({target:v,control:'toggle',label:v,options:[]}));
+  if(!knobs.length){ host.innerHTML='<div class="note">This model has no configurable variables.</div>'; return; }
+  knobs.forEach(kn=>{ const cur=OVR[kn.target];
+    if(kn.control==='toggle'){ const el=document.createElement('div'); el.className='knob';
+      el.innerHTML=`<span>${kn.label}</span><span class="switch ${cur?'on':''}"><span class="dot"></span></span>`;
+      el.onclick=()=>{ OVR[kn.target]=cur?0:1; refreshAll(false); }; host.appendChild(el);
+    } else if(kn.control==='select'&&kn.options.length){ const el=document.createElement('div'); el.className='krow';
+      el.innerHTML=`<span>${kn.label}</span>`; const sel=document.createElement('select');
+      kn.options.forEach(o=>{ const op=document.createElement('option'); op.value=o.value; op.textContent=o.label; if(o.value===cur)op.selected=true; sel.appendChild(op); });
+      sel.onchange=()=>{ OVR[kn.target]=parseFloat(sel.value); refreshAll(false); }; el.appendChild(sel); host.appendChild(el);
+    } else { const el=document.createElement('div'); el.className='krow';
+      el.innerHTML=`<span>${kn.label}</span>`; const inp=document.createElement('input'); inp.type='number'; inp.value=cur;
+      if(kn.min!==undefined)inp.min=kn.min; if(kn.max!==undefined)inp.max=kn.max; if(kn.step!==undefined)inp.step=kn.step;
+      inp.oninput=()=>{ OVR[kn.target]=parseFloat(inp.value)||0; refreshAll(false); }; el.appendChild(inp); host.appendChild(el);
+    }
+  });
+}
+const SHOW=[["shape","Shape vocabulary"],["labels","Labels"],["show_planes","Layer planes"],["show_domains","Domain volumes"],["show_events","Event backbone"]];
+function buildShowToggles(){ const host=document.getElementById("showToggles");
+  host.innerHTML=SHOW.map(k=>`<div class="knob" data-k="${k[0]}"><span>${k[1]}</span><span class="switch ${V[k[0]]?'on':''}"><span class="dot"></span></span></div>`).join("");
+  host.querySelectorAll(".knob").forEach(el=>el.onclick=()=>{ const k=el.dataset.k; V[k]=V[k]?0:1; el.querySelector(".switch").classList.toggle("on",!!V[k]); render(false); }); }
+
+function refreshAll(reset){ R_=resolveModel(MODEL,OVR); render(reset); }
+function loadSource(text,reset){ const st=document.getElementById("status");
+  try{ MODEL=parseArch(text); OVR={};
+    (MODEL.configurator.length?MODEL.configurator.map(k=>k.target):Object.keys(MODEL.variables)).forEach(t=>{ OVR[t]=(typeof MODEL.variables[t]==='number')?MODEL.variables[t]:0; });
+    buildKnobs(); refreshAll(reset===undefined?true:reset);
+    st.className='ok2'; st.textContent=`Parsed ${MODEL.name}: ${MODEL.services.length} services.`;
+  }catch(e){ st.className='err'; st.textContent='Parse error: '+e.message; }
+}
+
+document.getElementById("shapeLegend").innerHTML=Object.keys(KIND_SHAPE).map(k=>`<div class="slrow">${legendIcon(k)}<span><b style="color:var(${KIND_CSS[k]})">${k}</b> as ${KIND_SHAPE[k]}</span></div>`).join("");
+const exSel=document.getElementById("example");
+Object.keys(EXAMPLES).forEach(n=>{ const o=document.createElement('option'); o.value=n; o.textContent=n; exSel.appendChild(o); });
+exSel.onchange=()=>{ document.getElementById("src").value=EXAMPLES[exSel.value]; loadSource(EXAMPLES[exSel.value],true); };
+document.getElementById("render").onclick=()=>loadSource(document.getElementById("src").value,true);
+document.getElementById("reset").onclick=()=>{ frame(); };
+buildShowToggles();
+const first=Object.keys(EXAMPLES)[0]; document.getElementById("src").value=EXAMPLES[first];
+resize(); loadSource(EXAMPLES[first],true); loop();
+</script>
+</body>
+</html>

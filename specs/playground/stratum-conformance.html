@@ -1,0 +1,513 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Stratum Conformance City</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<style>
+  :root{
+    --bg:#0f1319; --panel:#161c26; --panel2:#1d2531; --line:#2a3342;
+    --ink:#e7ecf3; --muted:#9aa7b8; --accent:#5ad1c4; --bad:#ff5468; --good:#39d98a;
+    --entity:#4c8dff; --workflow:#f2a33c; --integration:#e5544b;
+    --experience:#46c68a; --platform:#8a94a6;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);
+    font-family:'Segoe UI', system-ui, -apple-system, sans-serif;}
+  #app{display:grid;grid-template-columns:270px 1fr 340px;height:100vh;}
+  .panel{background:var(--panel);overflow-y:auto;padding:14px 14px 40px;}
+  .left{border-right:1px solid var(--line);}
+  .right{border-left:1px solid var(--line);}
+  #stage{position:relative;}
+  canvas{display:block;width:100%;height:100%;}
+  h1{font-size:15px;margin:0 0 2px;}
+  .sub{font-size:12px;color:var(--muted);margin:0 0 14px;line-height:1.4;}
+  h2{font-size:11px;text-transform:uppercase;letter-spacing:.8px;color:var(--muted);
+    margin:18px 0 8px;border-bottom:1px solid var(--line);padding-bottom:6px;}
+  .knob{display:flex;align-items:center;justify-content:space-between;
+    padding:7px 10px;margin:5px 0;background:var(--panel2);border-radius:8px;
+    border:1px solid var(--line);font-size:13px;cursor:pointer;user-select:none;}
+  .knob.bad{border-color:#5a2b33;}
+  .knob:hover{border-color:#3a4658;}
+  .switch{width:36px;height:19px;border-radius:20px;background:#39424f;position:relative;transition:.15s;flex:0 0 auto;}
+  .switch.on{background:var(--accent);}
+  .switch.on.danger{background:var(--bad);}
+  .switch .dot{position:absolute;top:2px;left:2px;width:15px;height:15px;border-radius:50%;background:#0f1319;transition:.15s;}
+  .switch.on .dot{left:19px;}
+  .legend{display:flex;flex-wrap:wrap;gap:8px;margin-top:6px;}
+  .chip{display:flex;align-items:center;gap:6px;font-size:11px;color:var(--muted);}
+  .sw{width:11px;height:11px;border-radius:3px;}
+  .verdict{border-radius:10px;padding:12px;text-align:center;margin-bottom:10px;
+    border:1px solid var(--line);background:var(--panel2);}
+  .verdict .big{font-size:30px;font-weight:700;line-height:1;}
+  .verdict.pass .big{color:var(--good);} .verdict.fail .big{color:var(--bad);}
+  .verdict .lab{font-size:11px;text-transform:uppercase;letter-spacing:.6px;color:var(--muted);margin-top:4px;}
+  .vitem{display:flex;gap:8px;padding:8px 10px;margin:6px 0;border-radius:8px;
+    background:var(--panel2);border:1px solid var(--line);cursor:pointer;font-size:12px;}
+  .vitem:hover{border-color:var(--bad);}
+  .vitem.sel{border-color:#fff;box-shadow:0 0 0 1px #fff inset;}
+  .vitem .rule{color:var(--bad);font-weight:600;}
+  .vitem .path{color:var(--muted);}
+  .ok{color:var(--good);font-size:12px;padding:8px 4px;}
+  .clist{font-size:12px;}
+  .cline{display:flex;justify-content:space-between;gap:6px;padding:5px 8px;border-radius:6px;cursor:pointer;}
+  .cline:hover{background:var(--panel2);}
+  .cline .t{color:var(--muted);}
+  .dot{width:8px;height:8px;border-radius:50%;display:inline-block;margin-right:5px;}
+  #tip{position:absolute;pointer-events:none;background:#0b0e13;border:1px solid var(--line);
+    padding:6px 9px;border-radius:6px;font-size:12px;opacity:0;transition:.08s;white-space:nowrap;}
+  #tip .kk{color:var(--muted);font-size:11px;}
+  #hint{position:absolute;left:14px;bottom:12px;font-size:11px;color:var(--muted);
+    background:rgba(11,14,19,.7);padding:6px 10px;border-radius:6px;}
+  #legend3d{position:absolute;right:12px;top:12px;background:rgba(11,14,19,.7);
+    padding:8px 10px;border-radius:8px;font-size:11px;color:var(--muted);}
+  svg{width:100%;height:auto;background:var(--panel2);border:1px solid var(--line);border-radius:8px;}
+  .note{font-size:11px;color:var(--muted);line-height:1.5;margin-top:6px;}
+</style>
+</head>
+<body>
+<div id="app">
+
+  <div class="panel left">
+    <h1>Stratum Conformance City</h1>
+    <p class="sub">Calls that obey the layering point downward and glow teal. A call that breaks a Stratum rule turns red and points the wrong way. Conformance is geometry.</p>
+
+    <h2>Functional knobs</h2>
+    <div id="knobs"></div>
+
+    <h2>Stress test: inject anti-patterns</h2>
+    <div id="injections"></div>
+
+    <h2>Show</h2>
+    <div id="showToggles"></div>
+
+    <h2>Legend</h2>
+    <div class="legend">
+      <span class="chip"><span class="sw" style="background:var(--platform)"></span>Platform</span>
+      <span class="chip"><span class="sw" style="background:var(--entity)"></span>Entity</span>
+      <span class="chip"><span class="sw" style="background:var(--workflow)"></span>Workflow</span>
+      <span class="chip"><span class="sw" style="background:var(--experience)"></span>Experience</span>
+      <span class="chip"><span class="sw" style="background:var(--integration)"></span>Integration</span>
+    </div>
+    <div class="legend" style="margin-top:8px">
+      <span class="chip"><span class="sw" style="background:var(--accent)"></span>Legal call (points down)</span>
+      <span class="chip"><span class="sw" style="background:var(--bad)"></span>Violation (wrong way)</span>
+    </div>
+  </div>
+
+  <div id="stage">
+    <div id="tip"></div>
+    <div id="legend3d">Vertical axis is the layer gradient<br/>Platform base to Experience roof</div>
+    <div id="hint">Drag to orbit. Scroll to zoom. Hover a building. Click a violation on the right.</div>
+  </div>
+
+  <div class="panel right">
+    <h2>Conformance report</h2>
+    <div id="verdict" class="verdict"></div>
+    <div id="violations"></div>
+
+    <h2>2D elevation (the coordinated precise view)</h2>
+    <div id="svgwrap"></div>
+    <div class="note">The same model and the same verdicts, drawn as a flat layer elevation. Use the city for shape and the elevation for exact source and target.</div>
+
+    <h2>All synchronous calls</h2>
+    <div id="clist" class="clist"></div>
+  </div>
+
+</div>
+
+<script>
+// ===========================================================================
+// MODEL
+// ===========================================================================
+const V = { has_returns:1, has_loyalty:0, has_mobile:1, has_reporting:1,
+            inj_entity:0, inj_platform:0, inj_cycle:0,
+            show_events:1, show_ghosts:1 };
+
+// layer index = the vertical gradient. platform base, experience roof.
+const LAYER = { platform:0, entity:1, integration:1, workflow:2, experience:3 };
+const KIND_COLOR = { entity:0x4c8dff, workflow:0xf2a33c, integration:0xe5544b,
+                     experience:0x46c68a, platform:0x8a94a6 };
+const KIND_CSS = { entity:'--entity', workflow:'--workflow', integration:'--integration',
+                   experience:'--experience', platform:'--platform' };
+
+const SVC = {
+  IdentityService:{kind:'platform',   ctx:'Platform',    en:_=>1},
+  AuditService:{kind:'platform',      ctx:'Platform',    en:_=>1},
+  ReportingService:{kind:'platform',  ctx:'Platform',    en:v=>v.has_reporting},
+  ProductService:{kind:'entity',      ctx:'Catalog',     en:_=>1},
+  InventoryService:{kind:'entity',    ctx:'Catalog',     en:_=>1},
+  OrderService:{kind:'entity',        ctx:'Ordering',    en:_=>1},
+  CheckoutSaga:{kind:'workflow',      ctx:'Ordering',    en:_=>1},
+  ReturnSaga:{kind:'workflow',        ctx:'Ordering',    en:v=>v.has_returns},
+  CustomerService:{kind:'entity',     ctx:'Customers',   en:_=>1},
+  LoyaltyService:{kind:'entity',      ctx:'Customers',   en:v=>v.has_loyalty},
+  StorefrontBFF:{kind:'experience',   ctx:'Experience',  en:_=>1},
+  MobileBFF:{kind:'experience',       ctx:'Experience',  en:v=>v.has_mobile},
+  PaymentGateway:{kind:'integration', ctx:'Fulfillment', en:_=>1},
+};
+
+const DISTRICT = {
+  Platform:{x:0,z:0}, Catalog:{x:-26,z:6}, Ordering:{x:26,z:6},
+  Customers:{x:0,z:28}, Experience:{x:0,z:-12}, Fulfillment:{x:38,z:-24},
+};
+const LAYER_Y = {0:0, 1:9, 2:16, 3:24};
+
+function layerOf(name){ return LAYER[SVC[name].kind]; }
+function activeServices(){ return Object.keys(SVC).filter(n=>SVC[n].en(V)); }
+
+// ---- connections -------------------------------------------------------
+function baseSync(){
+  const c=[
+    ['StorefrontBFF','ProductService'], ['StorefrontBFF','OrderService'],
+    ['StorefrontBFF','CustomerService'],
+    ['CheckoutSaga','OrderService'], ['CheckoutSaga','InventoryService'],
+  ];
+  if(V.has_mobile) c.push(['MobileBFF','ProductService'],['MobileBFF','OrderService']);
+  if(V.inj_entity)  c.push(['OrderService','InventoryService']);   // entity to entity
+  if(V.inj_platform)c.push(['ReportingService','OrderService']);   // platform reaches up
+  if(V.inj_cycle)   c.push(['InventoryService','OrderService']);   // closes a context loop
+  return c.map(p=>({from:p[0],to:p[1],type:'sync'}));
+}
+function baseEvents(){
+  const e=[
+    ['OrderService','CheckoutSaga'], ['OrderService','ReportingService'],
+    ['OrderService','AuditService'], ['InventoryService','CheckoutSaga'],
+    ['PaymentGateway','OrderService'],
+  ];
+  return e.filter(p=>SVC[p[0]].en(V)&&SVC[p[1]].en(V)).map(p=>({from:p[0],to:p[1],type:'event'}));
+}
+function connections(){
+  const active=new Set(activeServices());
+  return baseSync().filter(c=>active.has(c.from)&&active.has(c.to));
+}
+
+// ---- conformance -------------------------------------------------------
+function verdict(c){
+  const A=SVC[c.from], B=SVC[c.to];
+  if(A.kind==='platform' && B.kind!=='platform')
+    return {ok:false, rule:'platform-no-business-deps'};
+  if(A.kind==='entity' && B.kind==='entity')
+    return {ok:false, rule:'no-sync-between-entities'};
+  if(layerOf(c.to) > layerOf(c.from))
+    return {ok:false, rule:'calls-must-flow-down'};
+  return {ok:true};
+}
+function contextCycle(conns){
+  // build ctx graph from business sync calls that cross contexts
+  const edges={};
+  conns.forEach(c=>{
+    const A=SVC[c.from], B=SVC[c.to];
+    const biz=k=>k==='entity'||k==='workflow';
+    if(biz(A.kind)&&biz(B.kind)&&A.ctx!==B.ctx){
+      (edges[A.ctx]=edges[A.ctx]||new Set()).add(B.ctx);
+    }
+  });
+  // DFS cycle detection
+  const state={}, inCycle=new Set();
+  function dfs(n,stack){
+    state[n]='grey'; stack.push(n);
+    for(const m of (edges[n]||[])){
+      if(state[m]==='grey'){ // found back-edge; mark stack slice
+        const i=stack.indexOf(m); stack.slice(i).forEach(x=>inCycle.add(x)); }
+      else if(!state[m]) dfs(m,stack);
+    }
+    state[n]='black'; stack.pop();
+  }
+  Object.keys(edges).forEach(n=>{ if(!state[n]) dfs(n,[]); });
+  return inCycle;
+}
+
+// ===========================================================================
+// SCENE
+// ===========================================================================
+const stage=document.getElementById("stage");
+const renderer=new THREE.WebGLRenderer({antialias:true});
+renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+stage.appendChild(renderer.domElement);
+const scene=new THREE.Scene(); scene.background=new THREE.Color(0x0f1319);
+const camera=new THREE.PerspectiveCamera(45,1,0.1,2000);
+scene.add(new THREE.AmbientLight(0xffffff,0.6));
+const dl=new THREE.DirectionalLight(0xffffff,0.85); dl.position.set(40,70,30); scene.add(dl);
+const dl2=new THREE.DirectionalLight(0x88aaff,0.25); dl2.position.set(-30,20,-30); scene.add(dl2);
+scene.add(new THREE.GridHelper(150,30,0x2a3342,0x1b2230));
+
+const world=new THREE.Group(); scene.add(world);
+const RW=6, RD=5, RH=4;
+const hoverables=[];
+let connObjs=[];   // {id, mesh, arrow, verdict}
+let posOf={};      // name -> Vector3 (building centre)
+
+function disposeGroup(g){
+  g.traverse(o=>{ if(o.geometry)o.geometry.dispose();
+    if(o.material){(Array.isArray(o.material)?o.material:[o.material]).forEach(m=>m.dispose());}});
+  while(g.children.length) g.remove(g.children[0]);
+}
+
+function tube(a,b,r,color){
+  const dir=new THREE.Vector3().subVectors(b,a); const len=dir.length();
+  const geo=new THREE.CylinderGeometry(r,r,len,8);
+  const mat=new THREE.MeshLambertMaterial({color,emissive:color,emissiveIntensity:0.25});
+  const m=new THREE.Mesh(geo,mat);
+  m.position.copy(a).add(b).multiplyScalar(0.5);
+  m.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0), dir.clone().normalize());
+  return m;
+}
+function arrowHead(a,b,color){
+  const dir=new THREE.Vector3().subVectors(b,a).normalize();
+  const geo=new THREE.ConeGeometry(1.1,2.2,10);
+  const mat=new THREE.MeshLambertMaterial({color,emissive:color,emissiveIntensity:0.3});
+  const m=new THREE.Mesh(geo,mat);
+  m.position.copy(b).addScaledVector(dir,-2.4);
+  m.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0), dir);
+  return m;
+}
+
+function layout(){
+  posOf={};
+  const active=activeServices();
+  const groups={};
+  active.forEach(n=>{ const s=SVC[n]; const key=s.ctx+'|'+layerOf(n);
+    (groups[key]=groups[key]||[]).push(n); });
+  active.forEach(n=>{
+    const s=SVC[n]; const L=layerOf(n); const key=s.ctx+'|'+L;
+    const grp=groups[key]; const i=grp.indexOf(n); const c=grp.length;
+    const d=DISTRICT[s.ctx];
+    const offset=(i-(c-1)/2)*(RW+2.4);
+    posOf[n]=new THREE.Vector3(d.x+offset, LAYER_Y[L]+RH/2, d.z);
+  });
+}
+
+function addBuilding(name){
+  const s=SVC[name]; const p=posOf[name];
+  const geo=new THREE.BoxGeometry(RW,RH,RD);
+  const mat=new THREE.MeshLambertMaterial({color:KIND_COLOR[s.kind]});
+  const m=new THREE.Mesh(geo,mat); m.position.copy(p);
+  m.userData={name,kind:s.kind,ctx:s.ctx,layer:layerOf(name)};
+  world.add(m); hoverables.push(m);
+  const e=new THREE.LineSegments(new THREE.EdgesGeometry(geo),
+    new THREE.LineBasicMaterial({color:0x0f1319})); e.position.copy(p); world.add(e);
+}
+function addGhost(name){
+  const p=posOf[name] || placeholderPos(name);
+  const geo=new THREE.BoxGeometry(RW,RH,RD);
+  const e=new THREE.LineSegments(new THREE.EdgesGeometry(geo),
+    new THREE.LineBasicMaterial({color:0x3a4658,transparent:true,opacity:0.5}));
+  e.position.copy(p); e.userData={name,kind:SVC[name].kind,ctx:SVC[name].ctx,ghost:true};
+  world.add(e); hoverables.push(e);
+}
+function placeholderPos(name){
+  const s=SVC[name]; const L=layerOf(name); const d=DISTRICT[s.ctx];
+  return new THREE.Vector3(d.x+9, LAYER_Y[L]+RH/2, d.z);
+}
+
+function addDistrictPads(){
+  Object.keys(DISTRICT).forEach(ctx=>{
+    const d=DISTRICT[ctx];
+    const geo=new THREE.BoxGeometry(20,0.5,12);
+    const mat=new THREE.MeshLambertMaterial({color:ctx==='Platform'?0x2c3442:0x212936});
+    const m=new THREE.Mesh(geo,mat); m.position.set(d.x,-0.25,d.z); world.add(m);
+  });
+}
+function addRiser(){
+  if(!V.show_events) return;
+  const h=LAYER_Y[3]+RH+2;
+  const geo=new THREE.CylinderGeometry(0.8,0.8,h,18);
+  const mat=new THREE.MeshLambertMaterial({color:0x5ad1c4,transparent:true,opacity:0.30,emissive:0x1f5a54});
+  const m=new THREE.Mesh(geo,mat); m.position.set(6,h/2,-2); world.add(m);
+  riserTop=new THREE.Vector3(6,h*0.5,-2);
+}
+let riserTop=new THREE.Vector3(6,14,-2);
+
+function build(){
+  disposeGroup(world); hoverables.length=0; connObjs=[]; posOf={};
+  layout();
+  addDistrictPads();
+  addRiser();
+  activeServices().forEach(addBuilding);
+  if(V.show_ghosts) Object.keys(SVC).filter(n=>!SVC[n].en(V)).forEach(addGhost);
+
+  // event links (async, always legal) through the riser
+  if(V.show_events){
+    baseEvents().forEach(c=>{
+      const a=posOf[c.from], b=posOf[c.to]; if(!a||!b) return;
+      const mid=new THREE.Vector3(riserTop.x, (a.y+b.y)/2+2, riserTop.z);
+      [[a,mid],[mid,b]].forEach(seg=>{
+        const t=tube(seg[0].clone().setY(seg[0].y+RH/2), seg[1], 0.14, 0x2f7f78);
+        t.material.transparent=true; t.material.opacity=0.5; world.add(t);
+      });
+    });
+  }
+
+  // synchronous calls, coloured by conformance
+  const conns=connections();
+  const cyc=contextCycle(conns);
+  conns.forEach((c,idx)=>{
+    const v=verdict(c);
+    const a=posOf[c.from], b=posOf[c.to]; if(!a||!b) return;
+    const top=a.clone().setY(a.y+RH/2), tgt=b.clone().setY(b.y+RH/4);
+    const color=v.ok?0x5ad1c4:0xff5468;
+    const t=tube(top,tgt, v.ok?0.22:0.34, color);
+    const ah=arrowHead(top,tgt,color);
+    world.add(t); world.add(ah);
+    connObjs.push({id:idx, from:c.from, to:c.to, verdict:v, mesh:t, arrow:ah, color});
+  });
+  window.__cyc=cyc;
+  refreshPanels(conns,cyc);
+}
+
+// ===========================================================================
+// camera (orbit)
+// ===========================================================================
+let az=0.85, pol=1.02, rad=82;
+const target=new THREE.Vector3(6,13,4);
+function updateCam(){
+  camera.position.set(
+    target.x+rad*Math.sin(pol)*Math.sin(az),
+    target.y+rad*Math.cos(pol),
+    target.z+rad*Math.sin(pol)*Math.cos(az));
+  camera.lookAt(target);
+}
+let drag=false,px=0,py=0;
+renderer.domElement.addEventListener("mousedown",e=>{drag=true;px=e.clientX;py=e.clientY;});
+addEventListener("mouseup",()=>drag=false);
+addEventListener("mousemove",e=>{ if(!drag)return;
+  az-=(e.clientX-px)*0.006; pol-=(e.clientY-py)*0.006;
+  pol=Math.max(0.2,Math.min(1.45,pol)); px=e.clientX; py=e.clientY; });
+renderer.domElement.addEventListener("wheel",e=>{e.preventDefault();
+  rad*=(1+Math.sign(e.deltaY)*0.08); rad=Math.max(32,Math.min(160,rad));},{passive:false});
+
+const ray=new THREE.Raycaster(), mouse=new THREE.Vector2();
+const tip=document.getElementById("tip");
+renderer.domElement.addEventListener("mousemove",e=>{
+  const r=renderer.domElement.getBoundingClientRect();
+  mouse.x=((e.clientX-r.left)/r.width)*2-1; mouse.y=-((e.clientY-r.top)/r.height)*2+1;
+  ray.setFromCamera(mouse,camera);
+  const hit=ray.intersectObjects(hoverables,false)[0];
+  if(hit){ const d=hit.object.userData;
+    tip.innerHTML=`${d.name}<div class="kk">${d.kind} in ${d.ctx}${d.ghost?" (dormant)":""}</div>`;
+    tip.style.left=(e.clientX-r.left+14)+"px"; tip.style.top=(e.clientY-r.top+14)+"px"; tip.style.opacity=1;
+  } else tip.style.opacity=0;
+});
+function resize(){ const w=stage.clientWidth,h=stage.clientHeight;
+  renderer.setSize(w,h); camera.aspect=w/h; camera.updateProjectionMatrix(); }
+addEventListener("resize",resize);
+function loop(){ updateCam(); renderer.render(scene,camera); requestAnimationFrame(loop); }
+
+// ===========================================================================
+// PANELS
+// ===========================================================================
+let selected=-1;
+function highlight(id){
+  selected=id;
+  connObjs.forEach(o=>{
+    const on=o.id===id;
+    o.mesh.material.color.setHex(on?0xffffff:o.color);
+    o.mesh.material.emissive.setHex(on?0xffffff:o.color);
+    o.arrow.material.color.setHex(on?0xffffff:o.color);
+  });
+  document.querySelectorAll(".vitem").forEach(el=>el.classList.toggle("sel",+el.dataset.id===id));
+  drawSVG(window.__conns||[], window.__cyc||new Set());
+}
+
+function refreshPanels(conns,cyc){
+  window.__conns=conns;
+  const viol=connObjs.filter(o=>!o.verdict.ok)
+     .map(o=>({id:o.id,rule:o.verdict.rule,from:o.from,to:o.to}));
+  const cycArr=[...cyc];
+  const total=conns.length, bad=viol.length + (cycArr.length?1:0);
+
+  const vEl=document.getElementById("verdict");
+  vEl.className="verdict "+(bad?"fail":"pass");
+  vEl.innerHTML=`<div class="big">${bad?bad:"0"}</div>
+    <div class="lab">${bad?"conformance violations":"all calls conform"}</div>`;
+
+  let html=viol.map(x=>`<div class="vitem" data-id="${x.id}">
+      <div><span class="rule">${x.rule}</span>
+      <div class="path">${x.from} &rarr; ${x.to}</div></div></div>`).join("");
+  if(cycArr.length) html+=`<div class="vitem" data-id="-9">
+      <div><span class="rule">no-cyclic-context-dependencies</span>
+      <div class="path">cycle across contexts: ${cycArr.join(" &harr; ")}</div></div></div>`;
+  if(!html) html=`<div class="ok">Every synchronous call points down the layer gradient and stays inside the rules.</div>`;
+  document.getElementById("violations").innerHTML=html;
+  document.querySelectorAll(".vitem").forEach(el=>el.onclick=()=>{
+    const id=+el.dataset.id; if(id!==-9) highlight(id); });
+
+  // all calls list
+  document.getElementById("clist").innerHTML=connObjs.map(o=>{
+    const col=o.verdict.ok?"var(--accent)":"var(--bad)";
+    return `<div class="cline" data-id="${o.id}">
+      <span><span class="dot" style="background:${col}"></span>${o.from} &rarr; ${o.to}</span>
+      <span class="t">${o.verdict.ok?"down":o.verdict.rule.replace(/-/g,' ')}</span></div>`;
+  }).join("");
+  document.querySelectorAll(".cline").forEach(el=>el.onclick=()=>highlight(+el.dataset.id));
+
+  drawSVG(conns,cyc);
+}
+
+// coordinated 2D elevation: same model, same verdicts, flat
+function drawSVG(conns,cyc){
+  const W=312,H=250, bandY={3:34,2:96,1:158,0:214};
+  const bandName={3:"experience",2:"workflow",1:"entity / integration",0:"platform"};
+  const xs=n=>{ const d=DISTRICT[SVC[n].ctx]; // spread same-cell nodes
+    return 24 + ( (d.x+42)/84 )*(W-48); };
+  // resolve per-node x with small spread within a layer+ctx
+  const active=activeServices();
+  const cell={}; active.forEach(n=>{const k=SVC[n].ctx+'|'+layerOf(n);(cell[k]=cell[k]||[]).push(n);});
+  const P={};
+  active.forEach(n=>{ const L=layerOf(n); const k=SVC[n].ctx+'|'+L; const g=cell[k];
+    const i=g.indexOf(n); const off=(i-(g.length-1)/2)*13;
+    P[n]={x:Math.max(16,Math.min(W-16,xs(n)+off)), y:bandY[L]}; });
+  let s=`<svg viewBox="0 0 ${W} ${H}">`;
+  Object.keys(bandY).forEach(L=>{
+    s+=`<line x1="0" y1="${bandY[L]}" x2="${W}" y2="${bandY[L]}" stroke="#2a3342"/>`;
+    s+=`<text x="6" y="${bandY[L]-4}" fill="#5a6675" font-size="9" font-family="Segoe UI">${bandName[L]}</text>`;
+  });
+  s+=`<defs>
+     <marker id="ag" markerWidth="7" markerHeight="7" refX="5" refY="3" orient="auto"><path d="M0,0 L6,3 L0,6 Z" fill="#5ad1c4"/></marker>
+     <marker id="ab" markerWidth="7" markerHeight="7" refX="5" refY="3" orient="auto"><path d="M0,0 L6,3 L0,6 Z" fill="#ff5468"/></marker></defs>`;
+  conns.forEach((c,idx)=>{
+    const a=P[c.from], b=P[c.to]; if(!a||!b) return;
+    const ok=verdict(c).ok; const col=ok?"#5ad1c4":"#ff5468";
+    const sel=idx===selected? ' stroke-width="3.2"':' stroke-width="1.6"';
+    s+=`<line x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}" stroke="${sel? '#fff':col}"${sel} marker-end="url(#${ok?'ag':'ab'})" opacity="0.95"/>`;
+  });
+  active.forEach(n=>{ const p=P[n]; const col=getComputedStyle(document.documentElement).getPropertyValue(KIND_CSS[SVC[n].kind]).trim();
+    s+=`<circle cx="${p.x}" cy="${p.y}" r="4.5" fill="${col}" stroke="#0f1319"/>`;
+    s+=`<text x="${p.x}" y="${p.y-7}" fill="#9aa7b8" font-size="7.5" font-family="Segoe UI" text-anchor="middle">${n.replace('Service','').replace('Saga','')}</text>`;
+  });
+  s+=`</svg>`;
+  document.getElementById("svgwrap").innerHTML=s;
+}
+
+// ===========================================================================
+// CONTROLS
+// ===========================================================================
+const KNOBS=[["has_returns","Returns process"],["has_loyalty","Loyalty program"],
+             ["has_mobile","Mobile channel"],["has_reporting","Reporting service"]];
+const INJ=[["inj_entity","Order calls Inventory directly","entity to entity"],
+           ["inj_platform","Reporting pulls from Orders","platform reaches up"],
+           ["inj_cycle","Inventory calls Order","closes a context loop"]];
+const SHOW=[["show_events","Event backbone"],["show_ghosts","Dormant services as ghosts"]];
+
+function renderToggles(hostId, list, danger){
+  document.getElementById(hostId).innerHTML=list.map(k=>
+    `<div class="knob ${danger?'bad':''}" data-k="${k[0]}">
+       <span>${k[1]}${k[2]?`<div style="font-size:11px;color:var(--muted)">${k[2]}</div>`:''}</span>
+       <span class="switch ${V[k[0]]?'on':''} ${danger?'danger':''}"><span class="dot"></span></span></div>`).join("");
+  document.querySelectorAll(`#${hostId} .knob`).forEach(el=>el.onclick=()=>{
+    const k=el.dataset.k; V[k]=V[k]?0:1;
+    el.querySelector(".switch").classList.toggle("on",!!V[k]);
+    selected=-1; build();
+  });
+}
+renderToggles("knobs",KNOBS,false);
+renderToggles("injections",INJ,true);
+renderToggles("showToggles",SHOW,false);
+
+// ===========================================================================
+resize(); build(); loop();
+</script>
+</body>
+</html>

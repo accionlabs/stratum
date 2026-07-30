@@ -1,0 +1,17 @@
+system LegacyBanking {
+  channel core {
+    domain event PaymentPosted
+    domain event AccountOpened
+  }
+  context Accounts {
+    entity service AccountService { emits AccountOpened calls LedgerService for command }
+    entity service LedgerService { emits PaymentPosted }
+  }
+  context Payments {
+    workflow service TransferSaga { subscribes AccountOpened calls AccountService for command, LedgerService for command }
+  }
+  context Experience {
+    experience service WebBank { calls AccountService for query, LedgerService for query }
+  }
+  platform service ReportingService { capability reporting calls AccountService for query }
+}
