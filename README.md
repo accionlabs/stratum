@@ -1,5 +1,7 @@
 # Stratum Studio
 
+**Live demo:** <https://accionlabs.github.io/stratum/> — runs entirely in your browser, no install.
+
 **Stratum Studio** is a client-side studio for capturing a cloud-native application as a layered
 semantic model and working with it across three activities: **authoring** each layer in its own
 domain specific language, **visualizing** each layer (and their relationships) in 3D, and
