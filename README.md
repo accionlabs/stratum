@@ -36,6 +36,18 @@ can sit with a domain expert, ask the right questions, and **co-author the speci
 DSL** while the expert simply describes intent. The DSL becomes the shared, verifiable artifact
 between human expertise and machine execution.
 
+But a DSL is more than a tidier representation of a knowledge graph. Because it is a *language*, a
+specification written in it can be **parametric, componentized, and reusable** — not one frozen
+artifact but a *family* of solutions. Stratum blueprints carry variables, branch-free formulas, and
+`enabled` gating, reusable components, and a configurator of knobs, so a single specification spans a
+space of functionally distinct applications and a requirement selects and tunes the right one. This
+is how software is actually built — from patterns, platforms, and parameterized blueprints — and it
+is how most domain experts already work in their heads: they draw on experience and tacit judgment
+to design the same *kind* of solution again and again, yet have no formal way to capture and reuse
+that work. A formalized DSL, authored in partnership with coding agents, turns that tacit,
+repeatedly-reinvented expertise into **reusable knowledge assets** — parametric specifications an
+expert builds once and adapts many times, rather than redesigning from scratch each time.
+
 Nothing about that principle is specific to software. Any domain whose experts hold structured
 knowledge — and whose artifacts can be rendered and checked — can be formalized the same way: a
 DSL to capture intent, a live model to see it, and an agent to help author it.
@@ -44,11 +56,13 @@ DSL to capture intent, a live model to see it, and an agent to help author it.
 **residential architecture**. A house is a single `.wadi` design; an architect authors it — by
 direct manipulation in a studio, by editing the file on disk, or **by describing the house to a
 coding agent that writes the `.wadi` for them** — and it renders live into a 3D model, dimensioned
-floor plans, elevations, and roof drawings, all from the one design. Wadi even shares this project's
-parametric method (a structural grid of formula-driven variables), the same method Stratum's
-application configuration is adapted from. Different domain, same methodology: expert knowledge,
-formalized as a language, made visual and machine-readable, and increasingly authored in
-partnership with agents.
+floor plans, elevations, and roof drawings, all from the one design. Crucially, what the architect
+captures need not be a single house: a Wadi template is a **parametric design on a formula-driven
+grid** that reshapes to a client's plot and preferences without redrawing it from scratch — the
+reusable knowledge asset made concrete, and the very method Stratum's application configuration is
+adapted from. Different domain, same methodology: expert knowledge, formalized as a language, made
+parametric and reusable, visual and machine-readable, and increasingly authored in partnership with
+agents.
 
 We are exploring this thought process first for the **SDLC ontologies** demonstrated in this
 repository, and intend to extend it, domain by domain, wherever expert knowledge is worth
