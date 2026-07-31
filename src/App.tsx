@@ -9,15 +9,10 @@ import { GeneratePanel } from './ui/workspaces/GeneratePanel'
 import { ValidatePanel } from './ui/workspaces/ValidatePanel'
 import { FunctionalPanel } from './ui/workspaces/FunctionalPanel'
 
-// The Author editors pull in Monaco (large), so they are code-split and loaded
-// only when the Author activity is opened - keeping the initial bundle small.
-const AuthorPanel = lazy(() =>
-  import('./ui/workspaces/AuthorPanel').then((m) => ({ default: m.AuthorPanel })),
-)
-const AuthorArchitecturePanel = lazy(() =>
-  import('./ui/workspaces/AuthorArchitecturePanel').then((m) => ({
-    default: m.AuthorArchitecturePanel,
-  })),
+// The Author activity pulls in Monaco (large), so it is code-split and loaded
+// only when Author is opened - keeping the initial bundle small.
+const AuthorActivity = lazy(() =>
+  import('./ui/workspaces/AuthorActivity').then((m) => ({ default: m.AuthorActivity })),
 )
 
 const ACTIVITIES: { id: Activity; label: string }[] = [
@@ -209,12 +204,7 @@ function ComingSoon({ label }: { label: string }) {
 function Cell({ activity, layer }: { activity: Activity; layer: ActiveLayer }) {
   if (activity === 'generate') return <GeneratePanel />
   if (activity === 'validate') return <ValidatePanel layer={layer} />
-  if (activity === 'author') {
-    if (layer === 'config') return <AuthorPanel key="config" layer="config" />
-    if (layer === 'architecture') return <AuthorArchitecturePanel />
-    if (layer === 'functional') return <AuthorPanel key="func" layer="functional" />
-    return <ComingSoon label="Design authoring — coming with the Design DSL." />
-  }
+  if (activity === 'author') return <AuthorActivity key={layer} layer={layer} />
   // visualize
   if (layer === 'architecture') return <ExplorePanel />
   if (layer === 'functional') return <FunctionalPanel />
