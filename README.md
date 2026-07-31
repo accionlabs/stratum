@@ -1,252 +1,258 @@
 # Stratum Studio
 
-**Stratum** is an opinionated domain specific language for describing the architecture of a
-cloud-native, microservices application. **Stratum Studio** is a client-side React application
-that makes a Stratum model tangible: you author it in text, explore it as a parametric 3D city,
-compare design blueprints against a functional requirement, and generate deployment artifacts
-from it, all in the browser with no backend.
+**Stratum Studio** is a client-side studio for capturing a cloud-native application as a layered
+semantic model and working with it across three dimensions: **authoring** each layer in its own
+domain specific language, **visualizing** each layer (and their relationships) in 3D, and
+**validating** their completeness and conformance. It runs entirely in the browser, with no
+backend.
 
-This repository contains both the idea and a working demonstration of it. The idea is documented
-in [`specs/`](specs/) (the DSL rationale, the parametric method, the 3D encoding method, the
-Langium grammar, and worked examples). The demonstration is the studio in [`src/`](src/).
+It began as a tool for one layer, the **architecture**, expressed in the opinionated **Stratum**
+DSL. It now models an application across more of the layers of its semantic graph and unifies them
+under a single **Application** with shared, parametric configuration.
+
+The idea is documented in [`specs/`](specs/) (the DSL rationale, the parametric method, the 3D
+encoding method, the Langium grammar, the functional-coverage spec, and worked examples). The
+demonstration is the studio in [`src/`](src/).
 
 ---
 
-## The idea
+## An application is a layered model
 
-### Why an opinionated DSL
+The Semantic Engineering method captures an application as a **four-layer ontology**, each layer
+owned by a custodian:
 
-General purpose architecture languages try to express every possible architecture, which is
-exactly why they are hard to adopt and hard to verify. Stratum takes the opposite bet. It removes
-degrees of freedom by baking in the assumptions that hold for most cloud-native applications
-today, and it spends the saved complexity budget on the handful of decisions that carry real
-weight. The result is a language where a correct-by-construction skeleton is the path of least
-resistance, and every departure from the norm is explicit and visible.
-
-**Baked in (the removed degrees of freedom):** cloud-native and containerized, microservices as
-the unit of decomposition, independently deployable services, API-first and contract-first,
-twelve-factor configuration and stateless compute, zero-trust service-to-service security, and
-observability on every service. The language has no syntax to express their opposites.
-
-**Left to the architect (the real decisions):** how to classify each service, how services
-connect, how each holds data, how multi-step processes stay consistent, what contracts they
-expose, how the system is laid out for deployment, and how strictly the rules are enforced.
-
-### The service taxonomy
-
-Classifying a service is the first and most important decision, because the kind determines what
-the service is allowed to do. Stratum recognizes five kinds, and this taxonomy is the spine of
-the whole language and its visualization.
-
-| Kind | Owns | Responsibility | Talks via |
+| Layer | Custodian | Hierarchy / vocabulary | Status in this studio |
 |---|---|---|---|
-| **Entity** | One aggregate | Lifecycle and rules for a business entity (Order, Customer) | Emits domain events; internal query/command API |
-| **Workflow** (saga) | Process state | Orchestrates a multi-step process with compensation | Reacts to and emits events; invokes services as steps |
-| **Integration** | One external dependency | Anti-corruption layer isolating an external system | Translates between internal events and the external protocol |
-| **Experience** (BFF) | Nothing durable | Aggregates and shapes data for one client type | Calls entity services synchronously; subscribes for push |
-| **Platform** | A shared capability | Application-agnostic function (IAM, search, audit) | Its own API and events |
+| **Functional** | Product Owner | Persona → Outcome → Scenario → Step → Action | **Built** (the `.func` DSL) |
+| **Architecture** | Architect | Services, bounded contexts, events, calls | **Built** (Stratum, the `.arch` DSL) |
+| **Design** | UX Designer | Journeys, flows, components, tokens | Planned (the layer axis is ready for it) |
+| **Code** | Engineering Team | Files, classes, functions, endpoints | Planned |
 
-### Decisions and their blessed defaults
+Stratum Studio models the **Functional** and **Architecture** layers today, plus the traceability
+between them, and its shell is structured so Design and Code slot in without reshaping the app.
 
-Each decision has a default that applies when a service stays silent, so most service definitions
-stay short. Connectivity defaults to asynchronous events, with synchronous `calls` the explicit
-exception. Persistence defaults to embedded ownership (database per service); a shared store
-requires a `because` justification. Consistency is strong inside an aggregate and eventual across
-services, reconciled by sagas with compensation. Every external API needs a contract. Deployment
-targets Kubernetes with one namespace per bounded context.
+### The Application container
 
-### Conformance: the strictness dial
+An **Application** bundles one model per layer behind a manifest, so a real project's sub-models
+travel together and can grow into multiple files as they get large:
 
-The opinions become checkable through named policies, each with a severity the team chooses:
-`error` blocks, `warn` advises, `off` opts out visibly. Keeping strictness separate from the
-model means the question of how prescriptive to be can be answered per rule, later, without
-touching any architecture. Four structural policies have a direct geometric reading and are what
-the studio evaluates live:
+```
+examples/apps/shopflow/
+  stratum.app.json            # manifest: which files make up each layer + the configuration
+  configuration/shopflow.config   # shared, application-level parameters (variables + knobs)
+  architecture/shopflow.arch      # the architecture layer
+  functional/shopflow.func        # the functional layer
+```
 
-| Policy | Legal | Violation |
-|---|---|---|
-| `platform-no-business-deps` | The foundation does not call up | A platform service calling a non-platform service |
-| `no-sync-between-entities` | Entities integrate via events or a workflow | A synchronous call from one entity to another |
-| `calls-must-flow-down` | Calls point down the layer gradient | A call whose target sits on a higher layer |
-| `no-cyclic-context-dependencies` | Contexts form a directed acyclic graph | A cycle among bounded contexts |
+```json
+{
+  "name": "ShopFlow",
+  "configuration": ["configuration/shopflow.config"],
+  "models": {
+    "architecture": ["architecture/shopflow.arch"],
+    "functional":   ["functional/shopflow.func"]
+  }
+}
+```
 
-The full set (14 rules) also covers persistence ownership, event uniqueness, contract presence,
-and the two parametric rules below.
-
-### The parametric layer
-
-A single system is useful; a **family** of systems is more useful. Stratum v2 adds a parametric
-layer, adapted from parametric product design, that turns one blueprint into a space of
-functionally distinct applications.
-
-- **Functional dimensions** are a shared vocabulary describing *what an application does*:
-  `archetype` (a `choice`), `entities`/`processes`/`integrations` (`count`), `channels` and
-  `capabilities` (`set`), and flags like `referenceCatalog`. They are strictly functional and
-  deliberately carry no performance, cost, or team concerns, so selection stays a
-  function-to-function match.
-- **Blueprints** declare an **envelope**: the region of functional space each one covers
-  (`covers entities in 3..10`, `covers channels is web, mobile, partner`).
-- **Variables and a branch-free formula language** (`+ - * /`, parentheses, and
-  `min, max, clamp, round, floor, ceil, abs`, no control flow) drive **`enabled` gating**. Two
-  idioms recur: optional parts (`enabled "= has_returns"`) and mutually exclusive variants
-  (`"= min(1, checkout_style)"` paired with `"= 1 - min(1, checkout_style)"`).
-- **A configurator** exposes a curated set of knobs an adopter may turn, and **components** are
-  reusable sub-assemblies (a BFF-per-channel, say) instantiated with parameters and gated by
-  `enabled`.
-- **A requirement** is a single point in functional space, and **selection** scores each
-  blueprint's envelope against it to recommend a best fit, then customizes the winner by setting
-  its knobs.
-
-The **resolver** ties it together as a pure function: seed the variable scope, evaluate the
-formulas, drop everything whose `enabled` is zero, expand components, and emit one concrete model.
-That single resolved model then feeds every downstream view and artifact.
-
-### Seeing architecture in 3D
-
-3D is only worth it when it carries real information, and Stratum's opinions supply the meaningful
-coordinate system that generic architectures lack:
-
-- **The vertical axis is the dependency gradient**, read as an order: platform (the foundation) at
-  the bottom, then entity, then workflow, then experience (the client edge) at the top.
-- **The ground plane is the domain decomposition**: each bounded context is a district, and its
-  services are buildings within it.
-- **A central riser is the event backbone**, so asynchronous coupling has a physical location.
-- **Conformance becomes visible geometry.** A legal call points down the gradient and reads teal;
-  a violation reads red and thicker, a preattentive outlier you spot before reading a single
-  label. Nothing, though, is available only in 3D: a coordinated 2D elevation and the tabular
-  panels are a complete substitute.
+You load an application, see which sub-models it carries, and author, visualize, or validate any of
+them. The same folder-and-manifest shape is what user-loaded application folders will use.
 
 ---
 
-## The `.arch` language at a glance
+## The three dimensions of working with an application
+
+The studio is organized around two independent axes: an **activity** (what you are doing) and a
+**layer** (which sub-model). Every activity applies to every layer.
+
+| | Functional | Architecture | Relationships |
+|---|---|---|---|
+| **Author** | `.func` editor | `.arch` editor + blueprint catalog | — |
+| **Visualize** | functional ontology as a 3D tree | architecture as a 3D city | cross-layer scene *(next)* |
+| **Validate** | ontology guardrails | conformance policies | **coverage**: does the architecture realize every functional need? |
+| **Generate** | *(planned)* | manifests · contracts · conformance tests · BOM | — |
+
+**Configuration** is authored in its own Author tab and stays visible (and live) in the Visualize
+sidebar, because it reshapes every layer at once.
+
+---
+
+## Dimension 1 — Author
+
+Each layer has a Monaco editor bound to its DSL, with syntax highlighting, live validation, local
+open/save, and last-good-view on a fatal parse.
+
+- **Configuration** (`.config`) — the shared `variables { … }` and `configurator { knob … }`.
+- **Functional** (`.func`) — the functional ontology (below).
+- **Architecture** (`.arch`) — the Stratum model, with a **Blueprints** sub-tab for catalog
+  best-fit selection.
+
+### The architecture DSL (Stratum)
+
+Stratum removes the degrees of freedom that are settled in modern practice and forces the ones that
+genuinely vary into the open. It recognizes **five service kinds**, and the kind determines what a
+service may do:
+
+| Kind | Owns | Talks via |
+|---|---|---|
+| **Entity** | One aggregate | Emits domain events; internal query/command API |
+| **Workflow** (saga) | Process state | Reacts to and emits events; invokes services as steps |
+| **Integration** | One external dependency | Translates between internal events and an external protocol |
+| **Experience** (BFF) | Nothing durable | Calls entity services synchronously; subscribes for push |
+| **Platform** | A shared capability | Its own API and events |
+
+Connectivity defaults to asynchronous events (synchronous `calls` are the explicit exception);
+persistence to a database per service; consistency to sagas with compensation. Named **conformance
+policies**, each with a tunable severity (`error` / `warn` / `off`), make the opinions checkable.
+The parametric layer adds shared functional **dimensions**, blueprint **envelopes**, a branch-free
+**formula language** driving `enabled` gating, reusable **components**, and best-fit **selection**
+of a blueprint against a requirement.
 
 ```arch
 system ShopFlow {
-  variables { has_returns = 1  has_mobile = 1 }
-  configurator {
-    knob has_returns toggle label "Returns process"
-    knob has_mobile  toggle label "Mobile channel"
-  }
+  // parametric flags come from the application configuration; this model only references them
   channel commerce { domain event OrderPlaced  domain event OrderConfirmed }
-
   context Ordering {
-    entity service OrderService {
-      emits OrderPlaced, OrderConfirmed
-    }
+    entity service OrderService { emits OrderPlaced, OrderConfirmed }
     workflow service ReturnSaga {
-      enabled "= has_returns"          // gated by a functional knob
+      enabled "= has_returns"          // gated by a shared, application-level knob
       subscribes OrderConfirmed
       calls OrderService for command
     }
   }
-
-  context Experience {
-    experience service MobileBFF {
-      enabled "= has_mobile"
-      calls OrderService for command
-    }
-  }
-
-  platform service IdentityService { capability iam }
-
   policy no-sync-between-entities error
   policy platform-no-business-deps error
 }
 ```
 
-The authoritative grammar is [`specs/service-architecture-parametric.langium`](specs/service-architecture-parametric.langium).
+### The functional DSL (the ontology)
+
+The functional layer is the Product Owner's minimal governance structure: a strict tree of
+**Persona → Outcome → Scenario → Step → Action**. Any node may declare `realizedBy` to map onto
+architecture elements — high (encapsulated) or low (decomposed), the author's choice. Guardrails
+enforce the ontology's discipline (required descriptions, domain-role persona names, user-language
+outcomes, single-parent tree).
+
+```func
+functional ShopFlowRequirements for ShopFlow {
+  persona Shopper "a customer browsing and buying" {
+    outcome PlaceAnOrder "buy the items in my cart" {
+      scenario Checkout {
+        description "Shopper completes a purchase from the cart."
+        step SubmitOrder {
+          description "The order is created and acknowledged."
+          realizedBy OrderService, CheckoutSaga         // -> architecture services
+        }
+        step PayForOrder {
+          description "Payment is captured."
+          realizedBy service PaymentGateway, event PaymentCaptured
+        }
+      }
+    }
+  }
+  persona ReturningCustomer "wants to send something back" {
+    outcome RequestAReturn "return an item and get a refund" {
+      scenario StartReturn {
+        description "Customer requests a return."
+        step FileReturn { description "A return is authorized." realizedBy ReturnSaga }
+      }
+    }
+  }
+}
+```
 
 ---
 
-## How Stratum Studio demonstrates the idea
+## Dimension 2 — Visualize
 
-The studio is four workspaces over **one shared model**. Editing the source in Author re-flows
-Explore, Catalog, and Generate, because every view is a pure function of the parsed document.
+Each layer earns a 3D reading because its structure supplies a meaningful coordinate system.
 
-| Workspace | What it demonstrates |
-|---|---|
-| **Author** | A Monaco editor with a custom `.arch` language: syntax highlighting, live validation markers, example loading, and local open/save. A malformed model shows a clear error and keeps the last good view. |
-| **Explore** | The resolved model as a parametric 3D city. Turn the blueprint's functional knobs and watch services appear and disappear, connections re-route, and conformance update live. A coordinated 2D elevation and a click-to-highlight conformance panel prove nothing is 3D-only. |
-| **Catalog** | The shared dimensions, each blueprint's envelope, an editable requirement, and a best-fit ranking with a transparent per-dimension breakdown. Change the requirement's archetype and the ranking re-orders. Selecting a blueprint makes it active everywhere. |
-| **Generate** | Kubernetes manifests, OpenAPI/AsyncAPI contract stubs, conformance test skeletons, and a service bill of materials, generated from the current resolved model, previewed, and downloaded as a zip. |
+**The architecture as a city.** The vertical axis is the dependency gradient (platform foundation →
+entity → workflow → experience edge); the ground plane is the domain decomposition (each bounded
+context a district); a central riser is the event backbone; and **conformance is visible geometry**
+(legal calls point down and read teal, violations read red and thicker). A coordinated 2D elevation
+and the panels are a complete non-3D substitute.
 
-### The one-way data pipeline
+**The functional ontology as a tree.** Personas are districts around the axis, the five levels are
+vertical tiers, and each subtree cascades outward-and-down so the **parent→child connections across
+the levels** read as clear, persona-colored diagonals. Nodes are colored by coverage (green covered,
+amber partial, red uncovered), with one glyph per level so structure never depends on color alone.
 
-Every box after the source text is a pure, memoized function of the boxes before it. This mirrors
-the resolver contract and keeps the whole app predictable and testable.
+Both scenes are **live-parametric**: turning a shared configuration knob re-flows the geometry
+immediately (services appear or disappear; coverage recolors). The planned **Relationships** scene
+stacks the two — the functional tree floating above the architecture city with realization edges
+between them — so coverage becomes literally spatial.
 
-```mermaid
-flowchart TD
-  SRC["source text (Author)"] --> P["parseArch"]
-  P --> DOC["ArchDocument"]
-  DOC --> BP["active Blueprint"]
-  OVR["knob overrides"] --> RES["resolveBlueprint"]
-  BP --> RES
-  RES --> RM["ResolvedModel: active services, sync, events"]
-  RM --> LAY["layout: positions, tiers, domains"]
-  RM --> CONF["conformanceReport: findings, cycles"]
-  RM --> GEN["generateAll: manifests, contracts, tests, BOM"]
-  DOC --> CAT["Catalog: dimensions, envelopes"]
-  REQ["requirement draft"] --> SEL["rankBlueprints"]
-  CAT --> SEL
-  LAY --> V3["3D scene"]
-  CONF --> V3
-  CONF --> V2["2D elevation"]
-  SEL --> CW["Catalog workspace"]
-  GEN --> GW["Generate workspace"]
-```
+---
 
-### How the concepts map to code
+## Dimension 3 — Validate
 
-- **The taxonomy** drives a central encoding table (`src/core/encoding.ts`) that maps each kind to
-  a layer, a color, and a procedural glyph: entity as a data drum, workflow as a process cog,
-  integration as a boundary gateway, experience as a client screen, platform as a foundation rack.
-- **The formula language** is a branch-free evaluator (`src/core/formula.ts`) that is total and
-  never throws, exactly as the method requires.
-- **The resolver** (`src/core/resolve.ts`) applies variables and overrides, gates on `enabled`,
-  expands component instances, and builds the synchronous and deduplicated event graphs.
-- **Conformance** (`src/core/conformance.ts`) applies the structural rules per call and detects
-  context cycles, and the scene colors each connector by the verdict.
-- **The radial layout** (`src/core/layout.ts`) places contexts as angular sectors (districts) and
-  services along each ring by layer, with tier heights encoding the dependency gradient.
-- **Selection** (`src/core/selection.ts`) scores an envelope against a requirement per dimension,
-  weighting the archetype highest so a wrong dominant shape sinks.
+Validate gathers per-layer validity and cross-layer completeness in one place:
+
+- **Architecture** — the conformance report (the four structural policies plus the wider rule set),
+  with violations clickable to highlight the offending connector.
+- **Functional** — the ontology guardrail findings.
+- **Coverage** (functional ↔ architecture) — the heart of it. The coverage engine resolves the
+  functional model's `realizedBy` targets against the **current, knob-resolved** architecture and
+  answers two questions:
+  - **Forward** — does every outcome map to a real, active service? Gaps are reported with a reason:
+    *no mapping*, *service missing*, or *service disabled by knob X*.
+  - **Reverse** — does every active service realize some functional need? Services that don't are
+    flagged as **orphans** ("dead capability" candidates).
+  A **traceability matrix** (one row per scenario) links the functional path to its architecture
+  targets, and coverage tiles roll the result up per level.
+
+Because coverage is computed against the resolved architecture, a single application-level knob
+moves both layers at once: turning **Returns process** off drops `ReturnSaga` from the city **and**
+uncovers the `RequestAReturn` outcome, live.
+
+---
+
+## Application-level configuration
+
+The parametric configuration (shared `variables` and the curated `configurator` knobs) is a
+property of the **application**, not of any one layer. Every sub-model gates on the same scope, so
+one set of knobs reshapes the architecture, the coverage, and (as they arrive) the other layers
+together. You edit it in Author (its own `.config` DSL) and adjust it live from the Visualize
+sidebar or the app-bar Configuration panel.
 
 ---
 
 ## Architecture of the codebase
 
-`src/core/` is framework-agnostic: it imports neither React nor three.js, so the entire model
-pipeline is unit-testable in isolation and reusable in a future CLI or server. The UI layers sit
-on top: a single Zustand store holds the source of truth, memoized selectors compute the derived
-pipeline, and the react-three-fiber scene and the panels subscribe through narrow selectors.
+`src/core/` is framework-agnostic (no React, no three.js), so the entire model pipeline is
+unit-testable in isolation. A single Zustand store holds the source of truth; memoized selectors
+compute the derived pipeline; and the react-three-fiber scenes and panels subscribe through narrow
+selectors, so a knob change re-renders only what changed.
 
 ```
-src/core/     pure model: types, lexer, parser, formula, resolve, conformance, layout, selection, generate
-src/state/    Zustand store + memoized selectors (derived values are computed, never stored)
-src/three/    react-three-fiber scene: glyphs, layer planes, domain volumes, riser, connectors, camera
-src/ui/       workspaces (Author, Explore, Catalog, Generate) and panels
-src/examples/ bundled .arch models (ShopFlow, RideHailing, Streaming, LegacyBanking, CommerceSuite)
-tests/        core unit tests, state tests, and a Playwright e2e smoke test
-specs/        the specification, the DSL and method write-ups, the grammar, and reference examples
+src/app/               the Application container + manifest/config loader
+src/core/              architecture model: types, lexer, parser, formula, resolve, conformance, layout, selection, generate
+src/core/functional/   functional ontology: types, parser, validate, coverage, layout, encoding
+src/state/             Zustand store + memoized selectors (derived values are computed, never stored)
+src/three/             architecture 3D scene (glyphs, planes, volumes, riser, connectors, camera)
+src/three/functional/  functional 3D scene (level tiers, persona districts, glyphs, tree edges)
+src/ui/                the activity-first shell, workspaces, and panels
+src/examples/apps/     bundled example applications (manifest + per-layer model files)
+tests/                 core / functional / application / state unit tests + a Playwright e2e smoke test
+specs/                 the specifications, DSL and method write-ups, grammar, and reference examples
 ```
 
 ## Tech stack
 
 TypeScript (strict) · React 19 · Vite · react-three-fiber + drei · Zustand · Monaco · Tailwind ·
-JSZip · Vitest · Playwright.
-
-The application is a static single-page app with no backend. All parsing, resolving, conformance,
-layout, and generation run in the browser; file open and save are local via the File System
-Access API with a download fallback.
+JSZip · Vitest · Playwright. Static single-page app, no backend; file open/save are local via the
+File System Access API with a download fallback.
 
 ## Testing
 
-- **45 unit tests** over the core pipeline: the formula operators and branch-free idioms, the full
-  catalog parse, resolution under toggled knobs, conformance (LegacyBanking asserts exactly its two
-  known violations), deterministic layout, best-fit ranking, and golden checks on every generator.
-- **A Playwright smoke test** that loads every bundled example, asserts the 3D canvas renders and
-  the stat tiles populate, and confirms LegacyBanking surfaces its two violations.
+- **75 unit tests** across the architecture pipeline (formula, parse, resolve, conformance, layout,
+  selection, generators), the functional layer (parser, validation guardrails, coverage including
+  the parametric knob tie-in, functional layout), and the application container (manifest loading,
+  app-level configuration driving resolution).
+- **3 Playwright smoke tests** that load every bundled application, render the architecture
+  visualization, surface LegacyBanking's two conformance violations, and show ShopFlow's functional
+  coverage against its architecture.
 
 ```bash
 pnpm install     # install dependencies
@@ -259,12 +265,15 @@ pnpm lint        # run oxlint
 
 ## Status
 
-The core studio (authoring, 3D exploration, catalog selection, and generation) is complete and
-verified. Deferred polish includes instanced rendering for very large models, a full
-accessibility and keyboard pass, responsive panel collapse, saved camera views, and in-app help.
+Authoring, 3D visualization, and validation are complete for the **Functional** and
+**Architecture** layers, unified under the Application container with shared parametric
+configuration. Next: the cross-layer **Relationships** scene, gating functional nodes on the shared
+configuration (so requirements themselves appear and disappear, not only recolor), user-loaded
+application folders via the File System Access API, and the **Design** and **Code** layers.
 
 ---
 
-Built to [`specs/STRATUM-STUDIO-SPEC.md`](specs/STRATUM-STUDIO-SPEC.md). The prototype in
-[`specs/playground/`](specs/playground/) holds the original working algorithms, and the method
-documents in [`specs/`](specs/) hold the design rationale.
+Built to [`specs/STRATUM-STUDIO-SPEC.md`](specs/STRATUM-STUDIO-SPEC.md) and
+[`specs/STRATUM-FUNCTIONAL-COVERAGE-SPEC.md`](specs/STRATUM-FUNCTIONAL-COVERAGE-SPEC.md). The
+prototype in [`specs/playground/`](specs/playground/) holds the original working algorithms, and the
+method documents in [`specs/`](specs/) hold the design rationale.
