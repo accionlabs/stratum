@@ -1,0 +1,9 @@
+{
+  "name": "ShopFlow",
+  "description": "Online storefront modeled across its functional and architecture layers.",
+  "configuration": ["configuration/shopflow.config"],
+  "models": {
+    "architecture": ["architecture/shopflow.arch"],
+    "functional": ["functional/shopflow.func"]
+  }
+}

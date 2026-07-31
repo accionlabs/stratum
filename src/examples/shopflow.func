@@ -1,0 +1,73 @@
+// Functional ontology for the ShopFlow storefront, paired with shopflow.arch.
+// Mappings are intentionally mixed-granularity to show flexible realizedBy:
+// most steps map to services directly, while TrackShipment maps at the outcome
+// level (encapsulated). ShippingProvider is not in shopflow.arch, so that
+// outcome is a deliberate coverage gap; FileReturn maps to ReturnSaga, which
+// the has_returns knob can disable.
+
+functional ShopFlowRequirements for ShopFlow {
+  description "What customers and the storefront itself need from the system."
+
+  persona Shopper "a customer browsing and buying" {
+
+    outcome BrowseProducts "find products worth buying" {
+      scenario SearchCatalog {
+        description "Shopper searches the catalog and views a product."
+        step FindProduct {
+          description "Search returns matching products to browse."
+          realizedBy ProductService, SearchService
+        }
+      }
+    }
+
+    outcome PlaceAnOrder "buy the items in my cart" {
+      scenario Checkout {
+        description "Shopper completes a purchase from the cart."
+        step SubmitOrder {
+          description "The order is created and acknowledged."
+          realizedBy OrderService, CheckoutSaga
+        }
+        step PayForOrder {
+          description "Payment is captured for the order."
+          realizedBy service PaymentGateway, event PaymentCaptured
+        }
+      }
+    }
+
+    // Encapsulated mapping at the outcome level. ShippingProvider is not part of
+    // shopflow.arch, so this is an intentional coverage gap.
+    outcome TrackShipment "see where my order is" {
+      realizedBy ShippingProvider
+      scenario ViewStatus {
+        description "Shopper opens an order and sees its shipment status."
+        step OpenOrder {
+          description "Load the order and its latest shipment status."
+        }
+      }
+    }
+  }
+
+  persona ReturningCustomer "a customer who wants to send something back" {
+    outcome RequestAReturn "return an item and get a refund" {
+      scenario StartReturn {
+        description "Customer requests a return against a past order."
+        step FileReturn {
+          description "A return is authorized and a refund is scheduled."
+          realizedBy ReturnSaga
+        }
+      }
+    }
+  }
+
+  persona System "the storefront acting on its own" {
+    outcome KeepCustomersInformed "notify customers about their orders" {
+      scenario SendUpdates {
+        description "The system sends notifications on order events."
+        step SendNotification {
+          description "A notification goes out when an order is confirmed."
+          realizedBy NotificationService, event OrderConfirmed
+        }
+      }
+    }
+  }
+}

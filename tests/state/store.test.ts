@@ -49,11 +49,12 @@ describe('store + selectors', () => {
     expect(s().requirementDraft?.name).toBe('OurStore')
   })
 
-  it('switching blueprint resets overrides', () => {
+  it('keeps overrides across blueprint switches (config is application-level)', () => {
     s().setSource(SOURCES.commerceCatalog)
     s().setOverride('has_mobile', 0)
     expect(s().overrides.has_mobile).toBe(0)
     s().setActiveBlueprint('ContentPlatform')
-    expect(s().overrides).toEqual({})
+    // application-level configuration persists across blueprint switches
+    expect(s().overrides.has_mobile).toBe(0)
   })
 })

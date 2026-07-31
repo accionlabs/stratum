@@ -4,6 +4,7 @@ export { tokenize } from './lexer'
 export { parseArch } from './parser'
 export { evalExpr, evalFormula } from './formula'
 export {
+  resolveScope,
   resolveVariables,
   isActive,
   resolveBlueprint,

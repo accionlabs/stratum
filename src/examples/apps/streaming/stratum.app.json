@@ -1,0 +1,7 @@
+{
+  "name": "StreamingPlatform",
+  "description": "Streaming platform, architecture layer only.",
+  "models": {
+    "architecture": ["architecture/streaming.arch"]
+  }
+}

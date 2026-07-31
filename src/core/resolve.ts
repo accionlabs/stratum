@@ -17,13 +17,14 @@ import type {
   VarValue,
 } from './types'
 
-// Seed the scope from literal variables + overrides, then evaluate formula and
-// ref variables to a fixed point over a bounded number of passes.
-export function resolveVariables(
-  bp: Blueprint,
+// Seed the scope from a variables map + overrides, then evaluate formula and ref
+// variables to a fixed point over a bounded number of passes. This is the shared
+// resolver used for both the application-level configuration and a blueprint's
+// own variables.
+export function resolveScope(
+  raw: Record<string, VarValue>,
   overrides: Record<string, number>,
 ): Record<string, number> {
-  const raw = bp.variables
   const names = Object.keys(raw)
   const scope: Record<string, number> = {}
 
@@ -49,6 +50,14 @@ export function resolveVariables(
     }
   }
   return scope
+}
+
+// Backwards-compatible: resolve a blueprint's own variables.
+export function resolveVariables(
+  bp: Blueprint,
+  overrides: Record<string, number>,
+): Record<string, number> {
+  return resolveScope(bp.variables, overrides)
 }
 
 export function isActive(svc: Service, scope: Record<string, number>): boolean {
@@ -95,8 +104,11 @@ function expandInstance(
 export function resolveBlueprint(
   bp: Blueprint,
   overrides: Record<string, number>,
+  configVariables: Record<string, VarValue> = {},
 ): ResolvedModel {
-  const scope = resolveVariables(bp, overrides)
+  // The effective scope merges the application-level configuration (shared) with
+  // the blueprint's own variables (blueprint-specific / derived), overrides win.
+  const scope = resolveScope({ ...bp.variables, ...configVariables }, overrides)
 
   const expanded = bp.componentInstances.flatMap((inst) =>
     expandInstance(bp, inst, scope),

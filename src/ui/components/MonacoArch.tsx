@@ -23,10 +23,44 @@ const KEYWORDS = [
 ]
 const KINDS = ['entity', 'workflow', 'integration', 'experience']
 
+// Functional (.func) language vocabulary.
+const FUNC_KEYWORDS = [
+  'functional', 'for', 'description', 'cite', 'realizedBy', 'service', 'event',
+  'context', 'capability',
+]
+const FUNC_LEVELS = ['persona', 'outcome', 'scenario', 'step', 'action']
+
 let registered = false
 function registerArchLanguage(m: Monaco): void {
   if (registered) return
   registered = true
+
+  // ---- .func language ----
+  m.languages.register({ id: 'func' })
+  m.languages.setMonarchTokensProvider('func', {
+    keywords: FUNC_KEYWORDS,
+    levels: FUNC_LEVELS,
+    tokenizer: {
+      root: [
+        [/\/\/.*$/, 'comment'],
+        [/\/\*/, 'comment', '@comment'],
+        [/"[^"]*"/, 'string'],
+        [
+          /[a-zA-Z_][\w-]*/,
+          { cases: { '@levels': 'type', '@keywords': 'keyword', '@default': 'identifier' } },
+        ],
+        [/[{}[\]]/, '@brackets'],
+        [/[=.,:$]/, 'delimiter'],
+      ],
+      comment: [
+        [/[^/*]+/, 'comment'],
+        [/\*\//, 'comment', '@pop'],
+        [/[/*]/, 'comment'],
+      ],
+    },
+  })
+
+  // ---- .arch language ----
   m.languages.register({ id: 'arch' })
   m.languages.setMonarchTokensProvider('arch', {
     keywords: KEYWORDS,
@@ -110,9 +144,10 @@ interface Props {
   value: string
   onChange: (value: string) => void
   errors: ParseError[]
+  language?: 'arch' | 'func'
 }
 
-export function MonacoArch({ value, onChange, errors }: Props) {
+export function MonacoArch({ value, onChange, errors, language = 'arch' }: Props) {
   const editorRef = useRef<editor.IStandaloneCodeEditor | null>(null)
   const monacoRef = useRef<Monaco | null>(null)
 
@@ -122,12 +157,12 @@ export function MonacoArch({ value, onChange, errors }: Props) {
     if (!ed || !m) return
     const model = ed.getModel()
     if (!model) return
-    m.editor.setModelMarkers(model, 'arch', toMarkers(value, errors))
-  }, [value, errors])
+    m.editor.setModelMarkers(model, language, toMarkers(value, errors))
+  }, [value, errors, language])
 
   return (
     <Editor
-      language="arch"
+      language={language}
       theme="stratum-dark"
       value={value}
       onChange={(v) => onChange(v ?? '')}
@@ -135,7 +170,7 @@ export function MonacoArch({ value, onChange, errors }: Props) {
       onMount={(ed, m) => {
         editorRef.current = ed
         monacoRef.current = m
-        m.editor.setModelMarkers(ed.getModel()!, 'arch', toMarkers(value, errors))
+        m.editor.setModelMarkers(ed.getModel()!, language, toMarkers(value, errors))
       }}
       options={{
         fontSize: 13,

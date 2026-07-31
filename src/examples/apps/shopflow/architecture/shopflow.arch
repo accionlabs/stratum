@@ -1,0 +1,40 @@
+system ShopFlow {
+  // Parametric flags (has_returns, has_loyalty, has_mobile, has_reporting) are
+  // defined at the application level (configuration/shopflow.config) and shared
+  // across sub-models. This model only references them in `enabled` clauses.
+  channel commerce {
+    domain event OrderPlaced
+    domain event OrderConfirmed
+    domain event OrderCancelled
+    domain event InventoryReserved
+    domain event PaymentCaptured
+    domain event PaymentFailed
+    domain event RefundIssued
+    domain event ProductPublished
+  }
+  context Ordering {
+    entity service OrderService { emits OrderPlaced, OrderConfirmed, OrderCancelled subscribes PaymentCaptured, PaymentFailed, InventoryReserved }
+    workflow service CheckoutSaga { subscribes OrderPlaced, InventoryReserved, PaymentCaptured, PaymentFailed emits OrderConfirmed, OrderCancelled calls OrderService for command, InventoryService for command }
+    workflow service ReturnSaga { enabled "= has_returns" subscribes OrderConfirmed emits RefundIssued calls OrderService for command }
+  }
+  context Catalog {
+    entity service ProductService { emits ProductPublished }
+    entity service InventoryService { emits InventoryReserved subscribes OrderCancelled }
+  }
+  context Customers {
+    entity service CustomerService { }
+    entity service LoyaltyService { enabled "= has_loyalty" subscribes OrderConfirmed }
+  }
+  context Fulfillment {
+    integration service PaymentGateway { subscribes InventoryReserved emits PaymentCaptured, PaymentFailed }
+  }
+  context Experience {
+    experience service StorefrontBFF { calls ProductService for query, OrderService for command, CustomerService for query subscribes OrderConfirmed }
+    experience service MobileBFF { enabled "= has_mobile" calls ProductService for query, OrderService for command }
+  }
+  platform service IdentityService { capability iam }
+  platform service NotificationService { capability notifications subscribes OrderConfirmed, PaymentFailed, RefundIssued }
+  platform service SearchService { capability search subscribes ProductPublished }
+  platform service ReportingService { enabled "= has_reporting" capability reporting subscribes OrderPlaced, OrderConfirmed, PaymentCaptured }
+  platform service AuditService { capability audit subscribes OrderPlaced, OrderConfirmed, PaymentCaptured, RefundIssued }
+}

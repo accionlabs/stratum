@@ -1,44 +1,35 @@
 import { useStore } from '../../state/store'
-import { selectBlueprint } from '../../state/selectors'
-import type { Blueprint, Knob } from '../../core/types'
+import type { Knob, VarValue } from '../../core/types'
 
-// The value a knob currently holds: an override if set, else the blueprint's
+// The current value of a knob: an override if set, else the configuration's
 // literal default, else 0.
-function currentValue(bp: Blueprint, target: string, overrides: Record<string, number>): number {
+function currentValue(
+  target: string,
+  vars: Record<string, VarValue>,
+  overrides: Record<string, number>,
+): number {
   if (target in overrides) return overrides[target]
-  const v = bp.variables[target]
+  const v = vars[target]
   if (v && 'lit' in v) return v.lit
   return 0
 }
 
-// Derive simple on/off toggles from a blueprint's zero-or-one variables when it
-// declares no configurator.
-function derivedKnobs(bp: Blueprint): Knob[] {
-  return Object.entries(bp.variables)
-    .filter(([, v]) => 'lit' in v && (v.lit === 0 || v.lit === 1))
-    .map(([name]) => ({ target: name, control: 'toggle' as const, label: name }))
-}
-
-export function KnobsPanel() {
-  const bp = useStore(selectBlueprint)
+// The application-level configuration: the shared knobs that reshape every
+// sub-model (architecture services, functional requirements, ...).
+export function AppConfigPanel() {
+  const knobs = useStore((s) => s.configurator)
+  const vars = useStore((s) => s.configVariables)
   const overrides = useStore((s) => s.overrides)
   const setOverride = useStore((s) => s.setOverride)
 
-  if (!bp) return null
-  const knobs = bp.configurator.length > 0 ? bp.configurator : derivedKnobs(bp)
-
   if (knobs.length === 0) {
-    return (
-      <p className="text-xs text-studio-muted">
-        This blueprint exposes no functional knobs.
-      </p>
-    )
+    return <p className="text-xs text-studio-muted">This application defines no configuration.</p>
   }
 
   return (
     <div className="flex flex-col gap-3">
-      {knobs.map((knob) => {
-        const value = currentValue(bp, knob.target, overrides)
+      {knobs.map((knob: Knob) => {
+        const value = currentValue(knob.target, vars, overrides)
         return (
           <div key={knob.target} className="flex flex-col gap-1">
             <label className="flex items-center justify-between gap-2 text-xs text-studio-ink">
@@ -78,9 +69,7 @@ export function KnobsPanel() {
                   value={value}
                   onChange={(e) => setOverride(knob.target, Number(e.target.value))}
                 />
-                <span className="w-8 text-right text-xs tabular-nums text-studio-muted">
-                  {value}
-                </span>
+                <span className="w-8 text-right text-xs tabular-nums text-studio-muted">{value}</span>
               </div>
             )}
           </div>

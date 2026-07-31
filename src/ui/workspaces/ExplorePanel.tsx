@@ -2,11 +2,11 @@ import type { ReactNode } from 'react'
 import { useStore } from '../../state/store'
 import { Viewport } from '../components/Viewport'
 import { Elevation2D } from '../components/Elevation2D'
-import { KnobsPanel } from '../components/KnobsPanel'
 import { ViewToggles } from '../components/ViewToggles'
 import { ConformancePanel } from '../components/ConformancePanel'
 import { StatTiles } from '../components/StatTiles'
 import { Legend } from '../components/Legend'
+import { ConfigSection } from '../components/ConfigSection'
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
@@ -55,11 +55,9 @@ export function ExplorePanel() {
 
       <aside className="w-80 shrink-0 overflow-y-auto border-l border-studio-border bg-studio-panel">
         <BlueprintSwitcher />
+        <ConfigSection />
         <Section title="Metrics">
           <StatTiles />
-        </Section>
-        <Section title="Knobs">
-          <KnobsPanel />
         </Section>
         <Section title="View">
           <ViewToggles />

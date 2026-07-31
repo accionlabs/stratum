@@ -128,7 +128,8 @@ export function CatalogPanel() {
   const setRequirement = useStore((s) => s.setRequirement)
   const activeBlueprint = useStore((s) => s.activeBlueprint)
   const setActive = useStore((s) => s.setActiveBlueprint)
-  const setWorkspace = useStore((s) => s.setWorkspace)
+  const setActivity = useStore((s) => s.setActivity)
+  const setActiveLayer = useStore((s) => s.setActiveLayer)
   const ranking = useStore(selectRanking)
 
   if (!doc || doc.root !== 'catalog' || !doc.catalog) {
@@ -172,7 +173,8 @@ export function CatalogPanel() {
                       }`}
                       onClick={() => {
                         setActive(r.blueprint)
-                        setWorkspace('explore')
+                        setActivity('visualize')
+                        setActiveLayer('architecture')
                       }}
                     >
                       {r.blueprint}

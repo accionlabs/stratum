@@ -1,0 +1,7 @@
+{
+  "name": "RideHailing",
+  "description": "Ride-hailing platform, architecture layer only.",
+  "models": {
+    "architecture": ["architecture/ridehailing.arch"]
+  }
+}

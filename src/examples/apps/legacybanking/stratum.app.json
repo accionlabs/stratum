@@ -1,0 +1,7 @@
+{
+  "name": "LegacyBanking",
+  "description": "Legacy banking system with deliberate conformance violations.",
+  "models": {
+    "architecture": ["architecture/legacybanking.arch"]
+  }
+}

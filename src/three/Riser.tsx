@@ -14,6 +14,7 @@ export function Riser({ layout }: { layout: LayoutResult }) {
         opacity={0.12}
         emissive={0x5ad1c4}
         emissiveIntensity={0.15}
+        depthWrite={false}
       />
     </mesh>
   )

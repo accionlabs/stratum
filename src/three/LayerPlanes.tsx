@@ -15,11 +15,11 @@ export function LayerPlanes({ layout }: { layout: LayoutResult }) {
           <group key={L} position={[0, y, 0]}>
             <mesh>
               <boxGeometry args={[layout.planeSize, 0.25, layout.planeSize]} />
-              <meshStandardMaterial color={tint} transparent opacity={0.1} />
+              <meshStandardMaterial color={tint} transparent opacity={0.1} depthWrite={false} />
             </mesh>
             <mesh>
               <boxGeometry args={[layout.planeSize, 0.26, layout.planeSize]} />
-              <meshBasicMaterial color={tint} wireframe transparent opacity={0.22} />
+              <meshBasicMaterial color={tint} wireframe transparent opacity={0.22} depthWrite={false} />
             </mesh>
             <Html
               position={[-half + 6, 1.5, -half + 6]}

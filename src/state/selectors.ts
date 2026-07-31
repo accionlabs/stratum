@@ -2,11 +2,15 @@
 // so a knob change recomputes only resolved/layout/report/artifacts, and an
 // editor change recomputes from the document down. Returning stable references
 // when inputs are unchanged is required so Zustand does not re-render in a loop.
-import { resolveBlueprint } from '../core/resolve'
+import { resolveBlueprint, resolveScope } from '../core/resolve'
 import { layout } from '../core/layout'
 import { conformanceReport } from '../core/conformance'
 import { rankBlueprints } from '../core/selection'
 import { generateAll } from '../core/generate'
+import { coverage } from '../core/functional/coverage'
+import { validateFunctional } from '../core/functional/validate'
+import type { CoverageReport } from '../core/functional/coverage'
+import type { FunctionalDoc, FuncFinding } from '../core/functional/types'
 import type {
   Blueprint,
   BlueprintScore,
@@ -16,6 +20,7 @@ import type {
   LayoutResult,
   Requirement,
   ResolvedModel,
+  VarValue,
 } from '../core/types'
 import type { StudioState } from './store'
 
@@ -48,13 +53,26 @@ export function selectBlueprint(state: StudioState): Blueprint | null {
 }
 
 const resolvedMemo = memo(
-  (bp: Blueprint, _overridesKey: string, overrides: Record<string, number>) =>
-    resolveBlueprint(bp, overrides),
+  (
+    bp: Blueprint,
+    _overridesKey: string,
+    overrides: Record<string, number>,
+    configVars: Record<string, VarValue>,
+  ) => resolveBlueprint(bp, overrides, configVars),
 )
 export function selectResolved(state: StudioState): ResolvedModel | null {
   const bp = selectBlueprint(state)
   if (!bp) return null
-  return resolvedMemo(bp, JSON.stringify(state.overrides), state.overrides)
+  return resolvedMemo(bp, JSON.stringify(state.overrides), state.overrides, state.configVariables)
+}
+
+// The application-level configuration scope (shared by every sub-model).
+const configScopeMemo = memo(
+  (_key: string, vars: Record<string, VarValue>, overrides: Record<string, number>) =>
+    resolveScope(vars, overrides),
+)
+export function selectConfigScope(state: StudioState): Record<string, number> {
+  return configScopeMemo(JSON.stringify(state.overrides), state.configVariables, state.overrides)
 }
 
 const layoutMemo = memo((resolved: ResolvedModel) => layout(resolved))
@@ -101,4 +119,27 @@ export function selectArtifacts(state: StudioState): FileArtifact[] | null {
   const bp = selectBlueprint(state)
   if (!resolved || !bp) return null
   return artifactsMemo(resolved, bp)
+}
+
+// ---- functional coverage ----
+export function selectFunctional(state: StudioState): FunctionalDoc | null {
+  return state.funcDocument
+}
+
+const coverageMemo = memo(
+  (doc: FunctionalDoc, resolved: ResolvedModel, bp: Blueprint) => coverage(doc, resolved, bp),
+)
+export function selectCoverage(state: StudioState): CoverageReport | null {
+  const doc = state.funcDocument
+  const resolved = selectResolved(state)
+  const bp = selectBlueprint(state)
+  if (!doc || !resolved || !bp) return null
+  return coverageMemo(doc, resolved, bp)
+}
+
+const funcValidationMemo = memo((doc: FunctionalDoc) => validateFunctional(doc))
+export function selectFuncValidation(state: StudioState): FuncFinding[] | null {
+  const doc = state.funcDocument
+  if (!doc) return null
+  return funcValidationMemo(doc)
 }

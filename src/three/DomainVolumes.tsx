@@ -41,11 +41,11 @@ export function DomainVolumes({ resolved, layout }: Props) {
           <group key={domain} position={[cx, cy, cz]}>
             <mesh>
               <boxGeometry args={[w, h, d]} />
-              <meshBasicMaterial color={color} transparent opacity={0.05} />
+              <meshBasicMaterial color={color} transparent opacity={0.05} depthWrite={false} />
             </mesh>
             <mesh>
               <boxGeometry args={[w, h, d]} />
-              <meshBasicMaterial color={color} wireframe transparent opacity={0.28} />
+              <meshBasicMaterial color={color} wireframe transparent opacity={0.28} depthWrite={false} />
             </mesh>
             <Html
               position={[0, h / 2 + 3, 0]}

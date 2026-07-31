@@ -1,0 +1,7 @@
+{
+  "name": "CommerceSuite",
+  "description": "A parametric catalog of commerce blueprints (architecture layer).",
+  "models": {
+    "architecture": ["architecture/commerce-catalog.arch"]
+  }
+}
