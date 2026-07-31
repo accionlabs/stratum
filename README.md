@@ -1,7 +1,7 @@
 # Stratum Studio
 
 **Stratum Studio** is a client-side studio for capturing a cloud-native application as a layered
-semantic model and working with it across three dimensions: **authoring** each layer in its own
+semantic model and working with it across three activities: **authoring** each layer in its own
 domain specific language, **visualizing** each layer (and their relationships) in 3D, and
 **validating** their completeness and conformance. It runs entirely in the browser, with no
 backend.
@@ -13,6 +13,46 @@ under a single **Application** with shared, parametric configuration.
 The idea is documented in [`specs/`](specs/) (the DSL rationale, the parametric method, the 3D
 encoding method, the Langium grammar, the functional-coverage spec, and worked examples). The
 demonstration is the studio in [`src/`](src/).
+
+---
+
+## Preamble: formalizing domain knowledge as language
+
+This work grows out of Accion Labs' **Semantic Engineering** methodology
+([semantic-engineering.ai](https://semantic-engineering.ai)), which captures a software application
+as a layered semantic graph so that generated code **conforms to a formal specification** rather
+than being reconstructed, ad hoc, from prose. Stratum Studio takes the next step: it formalizes
+each of the **three dimensions of an application's specification** — its **functional**, its
+**architecture**, and its **design** intent — as a domain specific language of its own. Together
+those three dimensions are the formal context in which code can be written to conform; they are the
+specification the code answers to. (This studio builds the functional and architecture dimensions
+today, with design to follow.)
+
+The load-bearing principle is simple: **a DSL lets a domain expert capture their knowledge as a
+formal, written language** — precise, versionable, and machine-readable. What has changed is who
+writes it. With coding agents such as **Claude Code** and **Google Antigravity** now fluent at
+reading and writing structured languages, formalization is no longer a specialist chore: an agent
+can sit with a domain expert, ask the right questions, and **co-author the specification in the
+DSL** while the expert simply describes intent. The DSL becomes the shared, verifiable artifact
+between human expertise and machine execution.
+
+Nothing about that principle is specific to software. Any domain whose experts hold structured
+knowledge — and whose artifacts can be rendered and checked — can be formalized the same way: a
+DSL to capture intent, a live model to see it, and an agent to help author it.
+
+**Wadi** ([wadi.house](https://wadi.house)) is that same idea in a completely unrelated domain,
+**residential architecture**. A house is a single `.wadi` design; an architect authors it — by
+direct manipulation in a studio, by editing the file on disk, or **by describing the house to a
+coding agent that writes the `.wadi` for them** — and it renders live into a 3D model, dimensioned
+floor plans, elevations, and roof drawings, all from the one design. Wadi even shares this project's
+parametric method (a structural grid of formula-driven variables), the same method Stratum's
+application configuration is adapted from. Different domain, same methodology: expert knowledge,
+formalized as a language, made visual and machine-readable, and increasingly authored in
+partnership with agents.
+
+We are exploring this thought process first for the **SDLC ontologies** demonstrated in this
+repository, and intend to extend it, domain by domain, wherever expert knowledge is worth
+formalizing.
 
 ---
 
@@ -60,10 +100,11 @@ them. The same folder-and-manifest shape is what user-loaded application folders
 
 ---
 
-## The three dimensions of working with an application
+## The three activities: author, visualize, validate
 
-The studio is organized around two independent axes: an **activity** (what you are doing) and a
-**layer** (which sub-model). Every activity applies to every layer.
+The three specification dimensions above are the *what*. The studio is organized around what you
+*do* with them: two independent axes, an **activity** (what you are doing) and a **layer** (which
+dimension / sub-model). Every activity applies to every layer.
 
 | | Functional | Architecture | Relationships |
 |---|---|---|---|
@@ -77,7 +118,7 @@ sidebar, because it reshapes every layer at once.
 
 ---
 
-## Dimension 1 — Author
+## Activity 1 — Author
 
 Each layer has a Monaco editor bound to its DSL, with syntax highlighting, live validation, local
 open/save, and last-good-view on a fatal parse.
@@ -163,7 +204,7 @@ functional ShopFlowRequirements for ShopFlow {
 
 ---
 
-## Dimension 2 — Visualize
+## Activity 2 — Visualize
 
 Each layer earns a 3D reading because its structure supplies a meaningful coordinate system.
 
@@ -185,7 +226,7 @@ between them — so coverage becomes literally spatial.
 
 ---
 
-## Dimension 3 — Validate
+## Activity 3 — Validate
 
 Validate gathers per-layer validity and cross-layer completeness in one place:
 
