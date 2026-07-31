@@ -5,9 +5,29 @@
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Stratum Studio</title>
+    <style>
+      /* Dark background + a loading state so first paint is never a blank void
+         while the app bundle downloads. Replaced when React mounts into #root. */
+      html,
+      body,
+      #root {
+        height: 100%;
+        margin: 0;
+        background: #0b0e13;
+      }
+      #app-loading {
+        height: 100%;
+        display: grid;
+        place-items: center;
+        color: #8a94a6;
+        font: 14px/1.4 'Segoe UI', system-ui, Roboto, sans-serif;
+      }
+    </style>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <div id="app-loading">Loading Stratum Studio…</div>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

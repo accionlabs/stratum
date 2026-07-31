@@ -1,15 +1,24 @@
-import { useEffect, useState } from 'react'
+import { lazy, Suspense, useEffect, useState } from 'react'
 import { useStore } from './state/store'
 import type { Activity, ActiveLayer } from './state/store'
 import { LAYER_ORDER, type LayerKind } from './app/application'
 import { EXAMPLE_APPS } from './examples/apps'
 import { AppConfigPanel } from './ui/components/AppConfigPanel'
 import { ExplorePanel } from './ui/workspaces/ExplorePanel'
-import { AuthorPanel } from './ui/workspaces/AuthorPanel'
-import { AuthorArchitecturePanel } from './ui/workspaces/AuthorArchitecturePanel'
 import { GeneratePanel } from './ui/workspaces/GeneratePanel'
 import { ValidatePanel } from './ui/workspaces/ValidatePanel'
 import { FunctionalPanel } from './ui/workspaces/FunctionalPanel'
+
+// The Author editors pull in Monaco (large), so they are code-split and loaded
+// only when the Author activity is opened - keeping the initial bundle small.
+const AuthorPanel = lazy(() =>
+  import('./ui/workspaces/AuthorPanel').then((m) => ({ default: m.AuthorPanel })),
+)
+const AuthorArchitecturePanel = lazy(() =>
+  import('./ui/workspaces/AuthorArchitecturePanel').then((m) => ({
+    default: m.AuthorArchitecturePanel,
+  })),
+)
 
 const ACTIVITIES: { id: Activity; label: string }[] = [
   { id: 'author', label: 'Author' },
@@ -242,7 +251,9 @@ export default function App() {
         <main className="flex min-w-0 flex-1 flex-col">
           {tabs.length > 1 && <LayerTabsBar tabs={tabs} />}
           <div className="min-h-0 flex-1">
-            {effective ? <Cell activity={activity} layer={effective} /> : <ComingSoon label="Nothing to show." />}
+            <Suspense fallback={<ComingSoon label="Loading editor…" />}>
+              {effective ? <Cell activity={activity} layer={effective} /> : <ComingSoon label="Nothing to show." />}
+            </Suspense>
           </div>
         </main>
       </div>
