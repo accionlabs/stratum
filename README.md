@@ -334,3 +334,7 @@ Built to [`specs/STRATUM-STUDIO-SPEC.md`](specs/STRATUM-STUDIO-SPEC.md) and
 [`specs/STRATUM-FUNCTIONAL-COVERAGE-SPEC.md`](specs/STRATUM-FUNCTIONAL-COVERAGE-SPEC.md). The
 prototype in [`specs/playground/`](specs/playground/) holds the original working algorithms, and the
 method documents in [`specs/`](specs/) hold the design rationale.
+
+## License
+
+Proprietary. Copyright (c) 2026 Accion Labs. All rights reserved. See [`LICENSE`](LICENSE).
